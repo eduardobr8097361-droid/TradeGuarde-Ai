@@ -1,0 +1,200 @@
+const REST = "https://api.binance.com/api/v3";
+const STORAGE_KEY = "tradeguard-ai-saas-v2";
+const assets = {
+  BTCUSDT: { label: "BTC/USDT", name: "Bitcoin", icon: "₿", seed: 1.2, decimals: 2 },
+  ETHUSDT: { label: "ETH/USDT", name: "Ethereum", icon: "◆", seed: 2.8, decimals: 2 },
+  PAXGUSDT: { label: "PAXG/USDT", name: "Ouro digital", icon: "P", seed: 4.6, decimals: 2 },
+  EURUSDT: { label: "EUR/USDT", name: "Euro / dólar", icon: "€", seed: 7.1, decimals: 4 },
+};
+function getDayKey() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
+const defaultState = { horizon: "5m", bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
+const state = { ...defaultState, ...(readState() || {}) };
+if (state.dayKey !== getDayKey()) { state.dailyPnl = 0; state.tradeCount = 0; state.dayKey = getDayKey(); }
+state.horizon = ["1m", "2m", "5m"].includes(state.horizon) ? state.horizon : "5m";
+state.currency = state.currency === "USD" ? "USD" : "BRL";
+state.bankroll = Number.isFinite(Number(state.bankroll)) ? Math.max(0, Number(state.bankroll)) : 500;
+state.dailyPnl = Number.isFinite(Number(state.dailyPnl)) ? Number(state.dailyPnl) : 0;
+state.tradeCount = Number.isFinite(Number(state.tradeCount)) ? Math.max(0, Number(state.tradeCount)) : 0;
+let activeTab = "radar";
+let scanTimer;
+let countdownTimer;
+let scanResults = [];
+let selectedResult = null;
+let scanCandles = null;
+let audioContext;
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: state.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
+const price = (value, symbol = selectedResult?.symbol || "BTCUSDT") => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: assets[symbol]?.decimals ?? 2, maximumFractionDigits: assets[symbol]?.decimals ?? 2 }).format(Number(value) || 0);
+const pct = (value) => `${Number(value || 0).toFixed(0)}%`;
+
+function readState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; } }
+function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* private browser context */ } }
+function setText(selector, value) { const element = $(selector); if (element) element.textContent = value; }
+function show(selector) { const element = $(selector); if (element) element.hidden = false; }
+function hide(selector) { const element = $(selector); if (element) element.hidden = true; }
+
+function seededRandom(seed) { const value = Math.sin(seed) * 10000; return value - Math.floor(value); }
+function demoCandles(symbol, interval, limit = 180) {
+  const asset = assets[symbol]; const step = interval === "1m" ? 60000 : interval === "5m" ? 300000 : 60000;
+  const base = { BTCUSDT: 69420, ETHUSDT: 3520, PAXGUSDT: 2650, EURUSDT: 1.08 }[symbol] || 100;
+  let close = base; const output = []; const now = Math.floor(Date.now() / step) * step;
+  for (let i = limit; i > 0; i -= 1) {
+    const n = limit - i; const wave = Math.sin((n + asset.seed * 5) / 11) * close * .0023; const drift = Math.cos((n + asset.seed) / 23) * close * .0011; const noise = (seededRandom(n * 19.31 + asset.seed) - .5) * close * .0028;
+    const open = close; close = Math.max(base * .88, close + wave + drift + noise); const high = Math.max(open, close) + Math.abs(noise) + close * (.0008 + seededRandom(n * 2.1) * .002); const low = Math.min(open, close) - Math.abs(noise) - close * (.0008 + seededRandom(n * 3.8) * .002);
+    output.push({ time: Math.floor((now - i * step) / 1000), open, high, low, close, volume: 100 + seededRandom(n * 6.3 + asset.seed) * 250, closed: true });
+  }
+  return output;
+}
+function normalizeKline(row) { return { time: Math.floor(Number(row[0]) / 1000), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]), closed: true }; }
+function aggregateTwoMinute(candles) {
+  const buckets = new Map();
+  candles.forEach((candle) => { const bucket = Math.floor((candle.time * 1000) / 120000) * 120000 / 1000; const current = buckets.get(bucket); if (!current) buckets.set(bucket, { time: bucket, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume, closed: true }); else { current.high = Math.max(current.high, candle.high); current.low = Math.min(current.low, candle.low); current.close = candle.close; current.volume += candle.volume; } });
+  return [...buckets.values()].sort((a, b) => a.time - b.time);
+}
+async function fetchCandles(symbol, horizon) {
+  const sourceInterval = horizon === "2m" ? "1m" : horizon;
+  const limit = horizon === "2m" ? 240 : 180;
+  try {
+    const response = await fetch(`${REST}/klines?symbol=${symbol}&interval=${sourceInterval}&limit=${limit}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    const rows = await response.json(); if (!Array.isArray(rows) || rows.length < 40) throw new Error("série curta");
+    const candles = rows.map(normalizeKline); return { candles: horizon === "2m" ? aggregateTwoMinute(candles) : candles, live: true };
+  } catch (error) { console.info("Fallback demonstrativo", symbol, error.message); const source = demoCandles(symbol, sourceInterval, horizon === "2m" ? 240 : 180); return { candles: horizon === "2m" ? aggregateTwoMinute(source) : source, live: false }; }
+}
+
+function ema(values, period) { const result = Array(values.length).fill(null); if (values.length < period) return result; const factor = 2 / (period + 1); let average = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period; result[period - 1] = average; for (let i = period; i < values.length; i += 1) { average = (values[i] - average) * factor + average; result[i] = average; } return result; }
+function rsi(values, period = 14) { const result = Array(values.length).fill(null); if (values.length <= period) return result; let gains = 0; let losses = 0; for (let i = 1; i <= period; i += 1) { const change = values[i] - values[i - 1]; gains += Math.max(change, 0); losses += Math.max(-change, 0); } let avgGain = gains / period; let avgLoss = losses / period; result[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss); for (let i = period + 1; i < values.length; i += 1) { const change = values[i] - values[i - 1]; avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period; avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period; result[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss); } return result; }
+function bollinger(values, period = 20, multiplier = 2) { const middle = Array(values.length).fill(null); const upper = Array(values.length).fill(null); const lower = Array(values.length).fill(null); for (let i = period - 1; i < values.length; i += 1) { const slice = values.slice(i - period + 1, i + 1); const average = slice.reduce((sum, value) => sum + value, 0) / period; const deviation = Math.sqrt(slice.reduce((sum, value) => sum + (value - average) ** 2, 0) / period); middle[i] = average; upper[i] = average + deviation * multiplier; lower[i] = average - deviation * multiplier; } return { middle, upper, lower }; }
+function atr(candles, period = 14) { const ranges = candles.map((candle, index) => index === 0 ? candle.high - candle.low : Math.max(candle.high - candle.low, Math.abs(candle.high - candles[index - 1].close), Math.abs(candle.low - candles[index - 1].close))); const result = Array(candles.length).fill(null); let average = ranges.slice(0, period).reduce((sum, value) => sum + value, 0) / period; result[period - 1] = average; for (let i = period; i < ranges.length; i += 1) { average = (average * (period - 1) + ranges[i]) / period; result[i] = average; } return result; }
+function average(values) { return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0; }
+function analyze(symbol, candles) {
+  const closes = candles.map((candle) => candle.close); const volumes = candles.map((candle) => candle.volume); const index = candles.length - 1; const previous = candles[index - 1]; const last = candles[index]; const fast = ema(closes, 9); const slow = ema(closes, 21); const rsiValues = rsi(closes); const bands = bollinger(closes); const atrValues = atr(candles); const latestRsi = rsiValues[index] || 50; const middle = bands.middle[index] || last.close; const upper = bands.upper[index] || last.close; const lower = bands.lower[index] || last.close; const volumeRatio = average(volumes.slice(-21, -1)) ? last.volume / average(volumes.slice(-21, -1)) : 1; const trendUp = fast[index] > slow[index]; const trendDown = fast[index] < slow[index]; const nearLow = last.close <= middle * 1.008 && last.close >= lower * .985; const nearHigh = last.close >= middle * .992 && last.close <= upper * 1.02; const bullish = last.close >= last.open || last.close > previous.close; const bearish = last.close <= last.open || last.close < previous.close; const buyChecks = [trendUp, latestRsi >= 40 && latestRsi <= 65, nearLow, volumeRatio > 1.04 && bullish]; const sellChecks = [trendDown, latestRsi >= 35 && latestRsi <= 60, nearHigh && bearish, volumeRatio > 1.04 && bearish]; const buyScore = buyChecks.filter(Boolean).length; const sellScore = sellChecks.filter(Boolean).length; const type = buyScore >= sellScore && buyScore >= 3 ? "buy" : sellScore >= 3 ? "sell" : "neutral"; const rawScore = type === "buy" ? buyScore : type === "sell" ? sellScore : Math.max(buyScore, sellScore); const confidence = type === "neutral" ? 50 + rawScore * 5 : 60 + rawScore * 8;
+  const range = atrValues[index] || last.close * .006; const recent = candles.slice(-20); const recentLow = Math.min(...recent.map((candle) => candle.low)); const recentHigh = Math.max(...recent.map((candle) => candle.high)); const entry = last.close; let stop = type === "sell" ? entry + range * 1.2 : entry - range * 1.2; if (type === "buy") stop = Math.min(stop, recentLow - range * .08); if (type === "sell") stop = Math.max(stop, recentHigh + range * .08); const risk = Math.max(Math.abs(entry - stop), entry * .002); stop = type === "sell" ? entry + risk : entry - risk; const target = type === "sell" ? entry - risk * 2 : entry + risk * 2;
+  return { symbol, candles, type, confidence: clamp(confidence, 45, 92), entry, stop, target, latestRsi, volumeRatio, trendUp, buyScore, sellScore, time: Date.now(), live: true };
+}
+function humanSummary(result) { if (result.type === "buy") return "O preço acabou de ganhar força compradora após tocar uma zona segura de suporte."; if (result.type === "sell") return "O preço mostrou pressão vendedora após rejeitar uma região importante de resistência."; return "Os quatro mercados estão sem uma direção clara o bastante para justificar uma entrada."; }
+function scoreResult(result) { return result.type === "neutral" ? 48 : result.confidence; }
+
+async function scanMarkets() {
+  clearInterval(scanTimer); clearInterval(countdownTimer); selectedResult = null; hide("#ready-card"); hide("#opportunity-card"); hide("#waiting-card"); show("#scan-state"); $("#scan-button").disabled = true;
+  const started = Date.now(); let progress = 0; const messages = ["Lendo os 4 ativos de maior liquidez…", "Cruzando força e tendência…", "Comparando zonas de entrada…", "Protegendo a decisão contra ruído…"];
+  scanTimer = setInterval(() => { progress = Math.min(96, progress + 2); $("#scan-progress").style.width = `${progress}%`; setText("#scan-percent", `${progress}%`); setText("#scan-message", messages[Math.min(messages.length - 1, Math.floor(progress / 26))]); }, 50);
+  try {
+    const results = await Promise.all(Object.keys(assets).map(async (symbol) => { const source = await fetchCandles(symbol, state.horizon); const result = analyze(symbol, source.candles); result.live = source.live; return result; }));
+    await wait(Math.max(0, 2200 - (Date.now() - started))); clearInterval(scanTimer); $("#scan-progress").style.width = "100%"; setText("#scan-percent", "100%"); await wait(180); hide("#scan-state"); $("#scan-button").disabled = false; scanResults = results.sort((a, b) => scoreResult(b) - scoreResult(a)); selectedResult = scanResults[0]; state.lastScan = Date.now(); saveState(); renderScanResult();
+  } catch (error) {
+    console.error("Falha inesperada na varredura", error); clearInterval(scanTimer); hide("#scan-state"); show("#ready-card"); $("#scan-button").disabled = false; showToast("Não foi possível concluir a leitura. Tente novamente.", "error");
+  }
+}
+function horizonMs() { return Number.parseInt(state.horizon, 10) * 60000; }
+function nextCandleDate() { const ms = horizonMs(); return new Date(Math.ceil(Date.now() / ms) * ms); }
+function entryTargetDate() { return new Date(Date.now() + horizonMs()); }
+function formatCountdown(target) { const seconds = Math.max(0, Math.ceil((target.getTime() - Date.now()) / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; }
+function updateHorizonUI() {
+  const label = `${Number.parseInt(state.horizon, 10)} min`;
+  $$('[data-horizon]').forEach((button) => button.classList.toggle("is-active", button.dataset.horizon === state.horizon));
+  setText("#broker-time-value", label);
+  const extra = state.horizon === "2m" ? " Acompanhe com candles de 1 min e expire em 2 min." : "";
+  setText("#broker-time-help", `Na corretora, deixe o gráfico e a expiração configurados em ${label} para acompanhar esta operação.${extra}`);
+  setText("#result-broker-time", label);
+  setText("#waiting-broker-time", `Tempo na corretora: ${label}`);
+}
+function preparationState(remainingMs, type) {
+  const action = type === "sell" ? "VENDER" : "COMPRAR";
+  if (remainingMs > 60000) return { cls: "is-prepare", badge: "Janela de preparação", hint: "Abra a corretora com calma", instruction: `Abra a corretora, escolha ${assets[selectedResult.symbol].label} e deixe o tempo em ${state.horizon}.` };
+  if (remainingMs > 30000) return { cls: "is-attention", badge: "Prepare-se: menos de 1 min", hint: "Confira ativo e tempo", instruction: `Confira o ativo, o tempo de ${state.horizon} e deixe a ordem pronta no simulador.` };
+  if (remainingMs > 0) return { cls: "is-imminent", badge: "Atenção: faltam menos de 30s", hint: "Deixe a ordem pronta", instruction: `Fique pronto: o momento exato de ${action} está chegando.` };
+  if (remainingMs > -60000) return { cls: "is-now", badge: `HORA DE ENTRAR: ${action} AGORA`, hint: "Execute somente na conta Demo", instruction: `Clique em ${action} agora no simulador e registre o resultado na aba Banca.` };
+  return { cls: "is-missed", badge: "Momento passou — nova análise", hint: "Janela expirada", instruction: "A janela ideal expirou. Toque em Nova análise para projetar a próxima entrada." };
+}
+let lastBeepTarget = null;
+function startCountdown() {
+  clearInterval(countdownTimer);
+  const update = () => {
+    const now = Date.now();
+    if (selectedResult?.entryAt && !$("#opportunity-card").hidden) {
+      const remaining = selectedResult.entryAt - now;
+      const seconds = Math.max(0, Math.ceil(remaining / 1000));
+      const formatted = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      const prep = preparationState(remaining, selectedResult.type);
+      const panel = $("#prep-panel");
+      panel.classList.remove("is-prepare", "is-attention", "is-imminent", "is-now", "is-missed");
+      panel.classList.add(prep.cls);
+      panel.classList.toggle("is-sell", selectedResult.type === "sell");
+      setText("#prep-badge-label", prep.badge);
+      setText("#prep-hint", prep.hint);
+      setText("#prep-instruction", prep.instruction);
+      setText("#prep-window", formatted);
+      setText("#entry-countdown", formatted);
+      setText("#prep-window-copy", remaining > 0 ? "para o momento da entrada" : "momento da entrada");
+      setText("#action-label", selectedResult.type === "sell" ? "EXECUTAR VENDA ÀS" : "EXECUTAR COMPRA ÀS");
+      setText("#entry-time", new Date(selectedResult.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      const lead = Math.max(selectedResult.leadMs || 1, 1);
+      $("#prep-progress").style.width = `${clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
+      if (remaining <= 0 && remaining > -1500 && lastBeepTarget !== selectedResult.entryAt && $("#sound-alert")?.checked) { beep(); lastBeepTarget = selectedResult.entryAt; }
+    }
+    if (!$("#waiting-card").hidden) {
+      const target = nextCandleDate();
+      const seconds = Math.max(0, Math.ceil((target.getTime() - now) / 1000));
+      setText("#waiting-countdown", `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`);
+      setText("#waiting-next-time", `próximo ciclo relevante às ${target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+      if (seconds === 0 && $("#sound-alert")?.checked) beep();
+    }
+  };
+  update();
+  countdownTimer = setInterval(update, 250);
+}
+function renderScanResult() {
+  const result = selectedResult;
+  updateHorizonUI();
+  if (!result || result.confidence < 75 || result.type === "neutral") {
+    show("#waiting-card");
+    hide("#opportunity-card");
+    setText("#waiting-reason", "Os 4 ativos monitorados estão sem direção clara o bastante neste momento. Entrar agora seria aposta, não estratégia.");
+    startCountdown();
+    return;
+  }
+  result.entryAt = entryTargetDate().getTime();
+  result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
+  hide("#waiting-card");
+  show("#opportunity-card");
+  const asset = assets[result.symbol];
+  setText("#opportunity-asset", asset.label);
+  setText("#opportunity-name", asset.name);
+  setText("#opportunity-confidence", `Probabilidade técnica: ${result.confidence}%`);
+  setText("#opportunity-icon", asset.icon);
+  setText("#direction-label", result.type === "buy" ? "COMPRAR" : "VENDER");
+  setText("#direction-sub", result.type === "buy" ? "ALTA CONFIRMADA" : "BAIXA CONFIRMADA");
+  $("#direction-banner").classList.toggle("coral-state", result.type === "sell");
+  setText("#human-summary", humanSummary(result));
+  setText("#result-entry", price(result.entry, result.symbol));
+  setText("#result-stop", price(result.stop, result.symbol));
+  setText("#result-target", price(result.target, result.symbol));
+  scanCandles = result.candles;
+  startCountdown();
+}
+function drawMiniChart() { const canvas = $("#mini-chart"); if (!canvas || !scanCandles) return; const rect = canvas.getBoundingClientRect(); const ratio = window.devicePixelRatio || 1; canvas.width = rect.width * ratio; canvas.height = 150 * ratio; const context = canvas.getContext("2d"); context.scale(ratio, ratio); const width = rect.width; const height = 150; const values = scanCandles.slice(-60).map((candle) => candle.close); const min = Math.min(...values); const max = Math.max(...values); context.strokeStyle = selectedResult?.type === "sell" ? "#F43F5E" : "#10B981"; context.lineWidth = 2; context.beginPath(); values.forEach((value, index) => { const x = index / (values.length - 1) * width; const y = height - 14 - ((value - min) / (max - min || 1)) * (height - 28); if (index === 0) context.moveTo(x, y); else context.lineTo(x, y); }); context.stroke(); context.lineTo(width, height); context.lineTo(0, height); context.closePath(); const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, selectedResult?.type === "sell" ? "rgba(244,63,94,.22)" : "rgba(16,185,129,.22)"); gradient.addColorStop(1, "rgba(17,24,39,0)"); context.fillStyle = gradient; context.fill(); }
+function beep() { try { audioContext ||= new AudioContext(); const oscillator = audioContext.createOscillator(); const gain = audioContext.createGain(); oscillator.frequency.value = 740; gain.gain.value = .06; oscillator.connect(gain); gain.connect(audioContext.destination); oscillator.start(); oscillator.stop(audioContext.currentTime + .12); } catch { /* audio is optional */ } }
+
+function bankLock() { const limit = state.bankroll * .04; const target = state.bankroll * .06; if (limit > 0 && state.dailyPnl <= -limit) return { title: "Você chegou ao limite de hoje.", copy: "Feche a corretora, respire e volte amanhã. Parar no limite é parte da estratégia." }; if (target > 0 && state.dailyPnl >= target) return { title: "Meta de hoje alcançada.", copy: "Você protegeu o lucro. Encerre a sessão e volte amanhã com a mesma disciplina." }; return null; }
+function updateBank() { const bankroll = state.bankroll; const entry = bankroll * .02; const limit = bankroll * .04; const target = bankroll * .06; setText("#entry-limit", money(entry)); setText("#daily-limit", money(limit)); setText("#stop-win", `+${money(target)}`); setText("#daily-pnl", money(state.dailyPnl)); setText("#daily-pnl-copy", state.tradeCount ? `${state.tradeCount} resultado${state.tradeCount > 1 ? "s" : ""} registrado${state.tradeCount > 1 ? "s" : ""}` : "Nenhum resultado registrado ainda"); setText("#bank-currency-prefix", state.currency === "USD" ? "$" : "R$"); setText("#result-currency-prefix", state.currency === "USD" ? "$" : "R$"); $("#currency-input").value = state.currency; $("#bankroll-input").value = state.bankroll; $("#result-amount").value = Number($("#result-amount").value) || entry; setText("#health-middle", `${money(0)} de perda`); setText("#health-end", `limite: ${money(limit)}`); const used = state.dailyPnl < 0 ? clamp(Math.abs(state.dailyPnl) / (limit || 1) * 100, 0, 100) : 0; const gained = state.dailyPnl > 0 ? clamp(state.dailyPnl / (target || 1) * 100, 0, 100) : 0; const fill = $("#health-fill"); fill.style.width = `${Math.max(used, gained)}%`; fill.classList.toggle("is-loss", state.dailyPnl < 0); const lock = bankLock(); setText("#health-status", lock ? state.dailyPnl < 0 ? "BLOQUEADA" : "META BATIDA" : "PROTEGIDA"); $("#health-status").classList.toggle("is-locked", Boolean(lock)); if (lock) { show("#bank-lock"); setText("#bank-lock-title", lock.title); setText("#bank-lock-copy", lock.copy); } else hide("#bank-lock"); }
+function registerResult(kind) { const lock = bankLock(); if (lock) { showToast(lock.title, "error"); return; } const value = Number($("#result-amount").value); if (!Number.isFinite(value) || value <= 0) { showToast("Informe um valor válido.", "error"); return; } const projected = state.dailyPnl + (kind === "gain" ? value : -value); const limit = state.bankroll * .04; const target = state.bankroll * .06; if (kind === "loss" && projected < -limit) { showToast(`Esse Loss passa do limite de ${money(limit)}.`, "error"); return; } if (kind === "gain" && projected > target) { showToast(`Esse Gain passa da meta de ${money(target)}.`, "error"); return; } state.dailyPnl = projected; state.tradeCount += 1; saveState(); updateBank(); showToast(kind === "gain" ? `Gain de ${money(value)} registrado.` : `Loss de ${money(value)} registrado.`, kind === "gain" ? "success" : "error"); }
+
+function setTab(tab) { activeTab = tab; $$("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== tab; panel.classList.toggle("is-active", panel.dataset.panel === tab); }); $$('[data-tab]').forEach((button) => button.classList.toggle("is-active", button.dataset.tab === tab)); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function showToast(message, tone = "success") { const toast = $("#toast"); setText("#toast-copy", message); toast.classList.toggle("is-error", tone === "error"); toast.classList.add("is-visible"); clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 3400); }
+function bindEvents() {
+  $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
+  $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; hide("#opportunity-card"); hide("#waiting-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
+  $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
+  $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
+  $("#register-gain").addEventListener("click", () => registerResult("gain")); $("#register-loss").addEventListener("click", () => registerResult("loss"));
+  $("#bankroll-input").addEventListener("change", (event) => { const value = Number(event.target.value); state.bankroll = Number.isFinite(value) ? Math.max(0, value) : 0; saveState(); updateBank(); showToast("Sua banca foi atualizada."); });
+  $("#currency-input").addEventListener("change", (event) => { state.currency = event.target.value === "USD" ? "USD" : "BRL"; saveState(); updateBank(); showToast("Moeda atualizada."); });
+  $$(".faq-toggle").forEach((button) => button.addEventListener("click", () => { const item = button.closest(".faq-item"); const open = item.classList.toggle("is-open"); button.setAttribute("aria-expanded", String(open)); }));
+}
+function init() { state.dayKey = getDayKey(); saveState(); setText("#topbar-date", new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "").toUpperCase()); updateHorizonUI(); updateBank(); bindEvents(); window.lucide?.createIcons(); }
+init();
