@@ -3,189 +3,78 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1220" />
-    <meta name="description" content="TradeGuard AI: análise técnica e proteção de banca para operações em conta demo." />
-    <title>TradeGuard AI · Seu copiloto de risco</title>
+    <meta name="theme-color" content="#0B0F19" />
+    <meta name="description" content="TradeGuard AI: descubra entradas com mais disciplina e proteja sua banca em contas demo." />
+    <title>TradeGuard AI — Radar inteligente para iniciantes</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css" />
-    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
     <script type="module" src="./app.js"></script>
   </head>
   <body>
     <div class="app-shell">
-      <aside class="rail" aria-label="Navegação principal">
-        <a class="brand-mark" href="#top" aria-label="TradeGuard AI, início">
-          <span class="brand-shield"><span>TG</span></span>
-          <span class="brand-copy"><strong>tradeguard</strong><small>AI / risk desk</small></span>
-        </a>
-        <nav class="rail-nav">
-          <a class="rail-link is-active" href="#top" data-scroll="top"><span class="rail-icon">⌁</span><span>Radar</span></a>
-          <a class="rail-link" href="#risk" data-scroll="risk"><span class="rail-icon">◈</span><span>Blindagem</span></a>
-          <a class="rail-link" href="#manual" data-scroll="manual"><span class="rail-icon">▤</span><span>Manual</span></a>
+      <aside class="sidebar">
+        <a class="brand" href="#radar" data-tab-link="radar"><span class="brand-mark"><i data-lucide="shield-check"></i></span><span><strong>tradeguard</strong><small>AI / proteção simples</small></span></a>
+        <div class="sidebar-label">MENU PRINCIPAL</div>
+        <nav class="side-nav" aria-label="Navegação principal">
+          <button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Radar IA</span><b>01</b></button>
+          <button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Minha Banca</span><b>02</b></button>
+          <button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Guia &amp; Dicas</span><b>03</b></button>
         </nav>
-        <div class="rail-footer">
-          <div class="rail-status"><span class="status-dot"></span><span>Conexão pública</span></div>
-          <span class="rail-version">v1.0 · demo only</span>
-        </div>
+        <div class="sidebar-bottom"><div class="safe-badge"><span></span><div><strong>Modo protegido</strong><small>Somente Demo / Paper Trading</small></div></div><p>Dados públicos da Binance<br />sem ordens automáticas.</p></div>
       </aside>
 
-      <main class="main-content" id="top">
-        <header class="topbar">
-          <div class="mobile-brand">
-            <span class="brand-shield brand-shield--small"><span>TG</span></span>
-            <strong>tradeguard <em>AI</em></strong>
-          </div>
-          <div class="topbar-context">
-            <span class="eyebrow">PAINEL DE PROTEÇÃO</span>
-            <span class="topbar-divider"></span>
-            <span class="mono" id="current-date">05 DEZ 2026</span>
-          </div>
-          <div class="topbar-actions">
-            <span class="demo-chip"><span class="pulse-dot"></span> DEMO / PAPER ONLY</span>
-            <button class="icon-button" id="refresh-data" aria-label="Atualizar análise" title="Atualizar análise">↻</button>
-            <button class="avatar-button" aria-label="Perfil do usuário">ER</button>
-          </div>
-        </header>
+      <main class="main-content">
+        <header class="topbar"><div class="mobile-brand"><span class="brand-mark brand-mark--small"><i data-lucide="shield-check"></i></span><strong>tradeguard <em>AI</em></strong></div><div class="topbar-right"><span class="connection-dot"></span><span class="topbar-status">Dados públicos conectados</span><span class="topbar-separator"></span><span class="topbar-date" id="topbar-date">05 DEZ 2026</span><button class="profile-button">EB</button></div></header>
 
-        <div class="page-wrap">
-          <section class="intro-row" aria-labelledby="page-title">
-            <div>
-              <p class="eyebrow accent-label">SÁBADO · SESSÃO DE ANÁLISE</p>
-              <h1 id="page-title">Proteja a banca.<br /><span>Espere o sinal certo.</span></h1>
-              <p class="intro-copy">Seu copiloto de leitura técnica para operar com calma em contas demo e paper trading.</p>
+        <div class="content-wrap">
+          <section class="tab-panel is-active" id="tab-radar" data-panel="radar">
+            <div class="page-header"><div><span class="overline">RADAR IA <span class="overline-line"></span> LEITURA EM 1 CLIQUE</span><h1>Encontre uma entrada<br /><span>sem complicar.</span></h1><p>O TradeGuard varre os mercados e traduz os sinais em uma decisão simples para você.</p></div><div class="header-note"><i data-lucide="info"></i><span>Você decide. A IA<br />só organiza os dados.</span></div></div>
+
+            <div class="radar-control card-surface"><div class="control-copy"><span class="step-number">01</span><div><strong>Qual é o seu horizonte?</strong><small>Escolha por quanto tempo pretende ficar na operação.</small></div></div><div class="horizon-pills" role="group" aria-label="Tempo de operação"><button data-horizon="1m">1 min</button><button data-horizon="2m">2 min</button><button class="is-active" data-horizon="5m">5 min</button></div></div>
+
+            <div class="hero-cta-wrap"><button class="hero-cta" id="scan-button"><span class="cta-icon"><i data-lucide="sparkles"></i></span><span><strong>ANALISAR MELHOR ENTRADA AGORA</strong><small>Varredura inteligente nos 4 ativos mais líquidos</small></span><i class="cta-arrow" data-lucide="arrow-right"></i></button><div class="scan-trust"><span><i data-lucide="database"></i> Dados públicos Binance</span><span><i data-lucide="lock-keyhole"></i> Sem ordens reais</span></div></div>
+
+            <div class="scan-state card-surface" id="scan-state" hidden><div class="scan-state-head"><div class="scan-orbit"><span></span><i></i><b></b></div><div><strong>Varredura inteligente em andamento</strong><small id="scan-message">Lendo os 4 ativos de maior liquidez…</small></div><strong class="scan-percent" id="scan-percent">0%</strong></div><div class="scan-track"><span id="scan-progress"></span></div><div class="scan-assets"><span id="scan-btc">BTC/USDT</span><span id="scan-eth">ETH/USDT</span><span id="scan-paxg">PAXG/USDT</span><span id="scan-eur">EUR/USDT</span></div></div>
+
+            <div class="ready-card card-surface" id="ready-card"><div class="ready-icon"><i data-lucide="radar"></i></div><div><span class="overline">PRONTO PARA COMEÇAR</span><h2>Uma análise. Uma decisão mais calma.</h2><p>Toque no botão acima e deixe o Radar comparar os quatro mercados. Você não precisa entender gráficos para dar o próximo passo.</p></div><div class="ready-meta"><span>4 ativos</span><span>4 leituras técnicas</span><span>100% educacional</span></div></div>
+
+            <div class="result-card card-surface" id="opportunity-card" hidden>
+              <div class="result-top"><div class="result-status"><span class="result-pulse"></span><span>OPORTUNIDADE COM CONFLUÊNCIA</span></div><span class="confidence-pill" id="opportunity-confidence">Probabilidade técnica: 82%</span></div>
+              <div class="result-main"><div class="asset-identity"><span class="asset-icon" id="opportunity-icon">₿</span><div><span class="overline">ATIVO SELECIONADO</span><h2 id="opportunity-asset">BTC/USDT</h2><p id="opportunity-name">Bitcoin</p></div></div><div class="direction-banner direction-buy" id="direction-banner"><span class="direction-label" id="direction-label">COMPRAR</span><span class="direction-sub" id="direction-sub">ALTA CONFIRMADA</span></div></div>
+              <div class="entry-box"><div class="entry-copy"><span class="overline">QUANDO ENTRAR</span><strong id="entry-time">--:--:--</strong><p id="entry-instruction">Prepare-se no simulador. Aguarde o fechamento da vela atual.</p></div><div class="countdown"><span>faltam</span><strong id="entry-countdown">00:00</strong><small>para o próximo fechamento</small></div></div>
+              <div class="human-summary"><i data-lucide="message-circle"></i><p id="human-summary">O preço acabou de ganhar força compradora após tocar uma zona segura de suporte.</p></div>
+              <div class="result-levels"><div><span>Entrada de referência</span><strong id="result-entry">—</strong></div><div><span>Stop Loss</span><strong class="coral" id="result-stop">—</strong></div><div><span>Alvo 1:2</span><strong class="emerald" id="result-target">—</strong></div></div>
+              <div class="result-actions"><button class="secondary-button" id="toggle-chart"><i data-lucide="line-chart"></i> Ver gráfico simplificado</button><button class="ghost-button" id="new-scan">Nova análise <i data-lucide="refresh-cw"></i></button></div><canvas id="mini-chart" height="150" hidden></canvas><div class="result-disclaimer"><i data-lucide="shield-alert"></i> Este é um sinal estatístico para conta Demo/Paper Trading. O TradeGuard não envia ordens.</div>
             </div>
-            <div class="live-summary">
-              <div class="live-summary-label"><span class="live-dot"></span> Leitura ao vivo</div>
-              <strong id="market-status">Conectando aos dados públicos…</strong>
-              <span class="muted-text" id="last-update">Aguardando primeiro candle</span>
-            </div>
+
+            <div class="waiting-card card-surface" id="waiting-card" hidden><div class="waiting-icon"><i data-lucide="pause-circle"></i></div><div class="waiting-content"><div class="result-status waiting-status"><span></span><span>DISCIPLINA ATIVA</span></div><h2>MERCADO INSTÁVEL —<br /><span>NÃO OPERAR AGORA</span></h2><p id="waiting-reason">Os 4 ativos monitorados estão sem direção clara no momento. Entrar agora seria aposta, não estratégia.</p><div class="next-scan"><div><span class="overline">VOLTE A ANALISAR EM</span><strong id="waiting-countdown">00:00</strong><small id="waiting-next-time">próximo ciclo relevante às --:--</small></div><label class="sound-toggle"><input type="checkbox" id="sound-alert" /><span class="toggle-ui"></span><span>Avisar-me com um bipe</span></label></div></div><button class="new-waiting-scan ghost-button" id="new-scan-waiting">Nova análise <i data-lucide="refresh-cw"></i></button></div>
+
+            <div class="safety-note"><i data-lucide="heart-handshake"></i><span><strong>Regra de ouro:</strong> quando o Radar diz para esperar, proteger seu dinheiro já é uma boa decisão.</span></div>
           </section>
 
-          <section class="market-strip" aria-label="Mercados acompanhados">
-            <div class="market-strip-title"><span class="eyebrow">WATCHLIST</span><span class="strip-count">04 ativos</span></div>
-            <div class="watchlist" id="watchlist">
-              <button class="watch-item is-selected" data-symbol="BTCUSDT"><span class="watch-symbol"><span class="coin-icon coin-btc">₿</span> BTC/USDT</span><span class="watch-price" data-watch-price="BTCUSDT">—</span><span class="watch-change is-positive" data-watch-change="BTCUSDT">—</span></button>
-              <button class="watch-item" data-symbol="ETHUSDT"><span class="watch-symbol"><span class="coin-icon coin-eth">◆</span> ETH/USDT</span><span class="watch-price" data-watch-price="ETHUSDT">—</span><span class="watch-change" data-watch-change="ETHUSDT">—</span></button>
-              <button class="watch-item" data-symbol="PAXGUSDT"><span class="watch-symbol"><span class="coin-icon coin-paxg">P</span> PAXG/USDT</span><span class="watch-price" data-watch-price="PAXGUSDT">—</span><span class="watch-change" data-watch-change="PAXGUSDT">—</span></button>
-              <button class="watch-item" data-symbol="EURUSDT"><span class="watch-symbol"><span class="coin-icon coin-eur">€</span> EUR/USDT</span><span class="watch-price" data-watch-price="EURUSDT">—</span><span class="watch-change" data-watch-change="EURUSDT">—</span></button>
-            </div>
+          <section class="tab-panel" id="tab-bank" data-panel="bank" hidden>
+            <div class="page-header page-header--compact"><div><span class="overline">MINHA BANCA <span class="overline-line"></span> PROTEÇÃO AUTOMÁTICA</span><h1>Seu limite claro.<br /><span>Sua mente tranquila.</span></h1><p>Informe sua banca e descubra quanto pode arriscar sem transformar uma perda em um problema maior.</p></div><div class="bank-icon-large"><i data-lucide="shield-check"></i></div></div>
+            <div class="bank-input card-surface"><div class="control-copy"><span class="step-number">01</span><div><strong>Quanto você tem para proteger?</strong><small>Use somente o valor que está disponível na conta Demo.</small></div></div><div class="bank-inputs"><div class="currency-select"><select id="currency-input"><option value="BRL">R$ Real brasileiro</option><option value="USD">$ Dólar americano</option></select><i data-lucide="chevron-down"></i></div><div class="money-input"><span id="bank-currency-prefix">R$</span><input id="bankroll-input" type="number" min="0" step="50" value="500" aria-label="Valor total da banca" /></div></div></div>
+            <div class="bank-metrics"><article class="metric-card metric-blue"><span class="metric-icon"><i data-lucide="target"></i></span><span class="overline">VALOR POR ENTRADA · 2%</span><strong id="entry-limit">R$ 10,00</strong><p>Entre com no máximo este valor nesta operação.</p><div class="metric-rule"></div><small>Risco pequeno mantém você no jogo.</small></article><article class="metric-card metric-coral"><span class="metric-icon"><i data-lucide="octagon-alert"></i></span><span class="overline">STOP LOSS DIÁRIO · 4%</span><strong id="daily-limit">R$ 20,00</strong><p>Se perder este valor hoje, pare imediatamente.</p><div class="metric-rule"></div><small>O limite existe para proteger o amanhã.</small></article><article class="metric-card metric-emerald"><span class="metric-icon"><i data-lucide="trophy"></i></span><span class="overline">STOP WIN DIÁRIO · 6%</span><strong id="stop-win">+R$ 30,00</strong><p>Ao lucrar este valor, encerre o dia no positivo.</p><div class="metric-rule"></div><small>Ganância devolve o que a disciplina conquistou.</small></article></div>
+            <div class="daily-health card-surface"><div class="health-head"><div><span class="overline">SAÚDE DA BANCA HOJE</span><strong id="daily-pnl">R$ 0,00</strong><small id="daily-pnl-copy">Nenhum resultado registrado ainda</small></div><span class="health-status" id="health-status">PROTEGIDA</span></div><div class="health-track"><span id="health-fill"></span><i id="health-marker"></i></div><div class="health-labels"><span>Início do dia</span><span id="health-middle">R$ 0 de perda</span><span id="health-end">limite: R$ 20</span></div><div class="register-row"><div><span class="overline">REGISTRO RÁPIDO</span><p>O que aconteceu na última operação?</p></div><div class="register-actions"><div class="result-amount"><span id="result-currency-prefix">R$</span><input id="result-amount" type="number" min="0" step="1" value="10" aria-label="Valor do resultado" /></div><button class="gain-button" id="register-gain"><i data-lucide="trending-up"></i> Deu Gain</button><button class="loss-button" id="register-loss"><i data-lucide="trending-down"></i> Deu Loss</button></div></div></div>
+            <div class="bank-lock" id="bank-lock" hidden><div class="lock-icon"><i data-lucide="coffee"></i></div><div><span class="overline">PAUSA INTELIGENTE</span><h2 id="bank-lock-title">Você chegou ao limite de hoje.</h2><p id="bank-lock-copy">Feche a corretora, respire e volte amanhã. Parar no limite é parte da estratégia.</p></div><i data-lucide="check-circle-2"></i></div>
+            <div class="bank-footnote"><i data-lucide="info"></i><span>Os percentuais são sugestões educacionais. Ajuste somente se entender o impacto e nunca arrisque o que não pode perder.</span></div>
           </section>
 
-          <section class="hero-grid" aria-label="Radar de decisão e gestão de risco">
-            <article class="decision-card" id="decision-card">
-              <div class="card-topline">
-                <div class="card-kicker"><span class="signal-orb" id="signal-orb"></span><span>RADAR DE DECISÃO IA</span></div>
-                <span class="confidence-pill" id="confidence-pill">Analisando</span>
-              </div>
-              <div class="decision-main">
-                <div class="decision-copy">
-                  <span class="eyebrow" id="decision-eyebrow">SINAL ATUAL · BTC/USDT · 5M</span>
-                  <h2 id="decision-label">AGUARDAR</h2>
-                  <p id="decision-description">Carregando candles e cruzando as quatro leituras de proteção.</p>
-                  <div class="decision-meta">
-                    <span class="signal-badge" id="signal-badge">NEUTRO</span>
-                    <span class="mono muted-text" id="signal-timestamp">—</span>
-                  </div>
-                </div>
-                <div class="risk-rail" aria-hidden="true"><span id="risk-rail-fill"></span><i></i><i></i><i></i></div>
-                <div class="decision-levels">
-                  <div class="level-row"><span>Entrada sugerida</span><strong class="mono" id="entry-value">—</strong></div>
-                  <div class="level-row"><span>Stop Loss</span><strong class="mono danger-text" id="stop-value">—</strong></div>
-                  <div class="level-row"><span>Take Profit <small>R:R 1:2</small></span><strong class="mono positive-text" id="target-value">—</strong></div>
-                </div>
-              </div>
-              <div class="decision-reason" id="decision-reason"><span class="reason-icon">↳</span><span>Os indicadores serão explicados aqui após a leitura inicial.</span></div>
-              <div class="decision-footer"><span><span class="mini-status-dot"></span> Nenhuma ordem será enviada</span><button class="text-button" data-scroll="risk">Ver proteção de banca <span>→</span></button></div>
-            </article>
-
-            <article class="risk-card" id="risk-card">
-              <div class="card-topline"><div class="card-kicker"><span class="card-icon">◈</span><span>STATUS DA BANCA</span></div><button class="more-button" aria-label="Mais informações">···</button></div>
-              <div class="bankroll-head"><div><span class="eyebrow">SALDO OPERACIONAL</span><strong class="bankroll-value" id="bankroll-value">R$ 1.000,00</strong></div><span class="balance-badge" id="balance-badge">PROTEGIDA</span></div>
-              <div class="risk-meter"><div class="risk-meter-label"><span>Perda diária</span><strong id="daily-pnl-value">R$ 0,00 / R$ 35,00</strong></div><div class="meter-track"><span id="daily-meter-fill"></span></div><div class="risk-meter-foot"><span>0% usado</span><span id="daily-limit-label">limite 3,5%</span></div></div>
-              <div class="risk-stats"><div><span>Risco / trade</span><strong id="trade-risk-value">R$ 15,00</strong><small id="trade-risk-pct">1,5% da banca</small></div><div><span>Stop win sugerido</span><strong class="positive-text" id="stop-win-value">+R$ 50,00</strong><small id="stop-win-pct">meta de +5%</small></div></div>
-              <div class="risk-card-foot"><span class="shield-mini">◆</span><span id="risk-foot-copy">Você pode perder até 10 trades iguais sem quebrar a banca.</span></div>
-            </article>
+          <section class="tab-panel" id="tab-guide" data-panel="guide" hidden>
+            <div class="page-header page-header--compact"><div><span class="overline">GUIA &amp; DICAS <span class="overline-line"></span> COMEÇAR BEM</span><h1>Menos pressa.<br /><span>Mais sobrevivência.</span></h1><p>Um manual curto para você usar o TradeGuard com clareza desde o primeiro dia.</p></div><div class="book-icon-large"><i data-lucide="book-open-check"></i></div></div>
+            <div class="guide-callout card-surface"><div class="callout-icon"><i data-lucide="route"></i></div><div><span class="overline">COMO USAR ESTE APP NA PRÁTICA</span><h2>Três passos antes de qualquer entrada.</h2><div class="steps"><div><b>01</b><strong>Abra sua conta Demo</strong><span>Binance Mock Trading ou TradingView Paper Trading.</span></div><div><b>02</b><strong>Analise aqui</strong><span>Escolha 5 min e toque no botão do Radar IA.</span></div><div><b>03</b><strong>Siga o horário</strong><span>Use somente o simulador e respeite sua banca.</span></div></div></div></div>
+            <div class="guide-section-title"><span class="overline">AS 5 REGRAS DE OURO</span><span>Toque para expandir</span></div>
+            <div class="faq-list"><article class="faq-item is-open"><button class="faq-toggle" aria-expanded="true"><span class="faq-number">01</span><span><strong>Arrisque pouco, sempre.</strong><small>Gestão de risco vem antes do lucro.</small></span><i data-lucide="chevron-down"></i></button><div class="faq-answer"><p>Use o limite sugerido de 2% por entrada. Uma perda pequena é um dado; uma perda grande pode tirar você do jogo.</p></div></article><article class="faq-item"><button class="faq-toggle" aria-expanded="false"><span class="faq-number">02</span><span><strong>Não opere no impulso.</strong><small>Emoção não é estratégia.</small></span><i data-lucide="chevron-down"></i></button><div class="faq-answer"><p>Se você está tentando recuperar uma perda, pare. O checklist existe para confirmar que sua próxima decisão não nasce da pressa.</p></div></article><article class="faq-item"><button class="faq-toggle" aria-expanded="false"><span class="faq-number">03</span><span><strong>Respeite as notícias.</strong><small>Volatilidade não é confirmação.</small></span><i data-lucide="chevron-down"></i></button><div class="faq-answer"><p>Evite horários de notícias econômicas de alto impacto. Um movimento rápido pode atravessar seu limite antes de você reagir.</p></div></article><article class="faq-item"><button class="faq-toggle" aria-expanded="false"><span class="faq-number">04</span><span><strong>Nunca dobre para recuperar.</strong><small>Loss não se conserta com mais risco.</small></span><i data-lucide="chevron-down"></i></button><div class="faq-answer"><p>Não faça preço médio em uma operação perdedora e não dobre o tamanho da próxima entrada. Volte ao plano original ou encerre o dia.</p></div></article><article class="faq-item"><button class="faq-toggle" aria-expanded="false"><span class="faq-number">05</span><span><strong>Saiba a hora de parar.</strong><small>Stop loss e stop win são compromissos.</small></span><i data-lucide="chevron-down"></i></button><div class="faq-answer"><p>Ao alcançar o limite de perda ou a meta de ganho, feche a corretora. Disciplina também é saber sair.</p></div></article></div>
+            <footer class="legal-footer"><div><span class="brand-mark brand-mark--tiny"><i data-lucide="shield-check"></i></span><strong>tradeguard AI</strong></div><p>Ferramenta de apoio educacional e análise estatística. O mercado financeiro envolve riscos e nenhum sinal garante lucro. Use apenas em conta Demo/Paper Trading e nunca arrisque o que não pode perder.</p><span>© 2026 · Proteção antes da ação</span></footer>
           </section>
-
-          <section class="workspace-grid" aria-label="Gráfico e leituras técnicas">
-            <article class="chart-card panel-card">
-              <div class="chart-header">
-                <div class="chart-title-wrap"><div class="card-kicker"><span class="chart-pulse"></span><span>ESTRUTURA DE MERCADO</span></div><h2 id="chart-asset">BTC/USDT <span>· Binance spot</span></h2></div>
-                <div class="chart-controls"><div class="timeframes" role="group" aria-label="Timeframe"><button class="timeframe-button is-active" data-interval="5m">5m</button><button class="timeframe-button" data-interval="15m">15m</button><button class="timeframe-button" data-interval="1h">1h</button></div><button class="expand-button" aria-label="Expandir gráfico">↗</button></div>
-              </div>
-              <div class="chart-subheader"><span class="live-price mono" id="live-price">—</span><span class="price-change" id="price-change">—</span><span class="chart-legend"><i class="legend-line ema9"></i> EMA 9 <i class="legend-line ema21"></i> EMA 21 <i class="legend-line bollinger"></i> Bollinger</span></div>
-              <div class="chart-wrap"><div id="price-chart" role="img" aria-label="Gráfico de candles com médias móveis e bandas de Bollinger"></div><div class="chart-loading" id="chart-loading"><span class="spinner"></span><span>Carregando leitura pública…</span></div></div>
-              <div class="chart-footer"><span><span class="chart-foot-dot"></span> Fonte: Binance Public API</span><span id="candle-count">— candles</span><span>Atualização <b>ao fechar candle</b></span></div>
-            </article>
-
-            <article class="indicator-card panel-card">
-              <div class="section-heading"><div><span class="eyebrow">CHECK-UP TÉCNICO</span><h2>Quatro lentes, uma decisão</h2></div><span class="mini-label" id="indicator-health">AGUARDANDO</span></div>
-              <div class="indicator-list">
-                <div class="indicator-row"><div class="indicator-icon trend-icon">↗</div><div class="indicator-name"><strong>Tendência</strong><span>EMA 9 / EMA 21</span></div><div class="indicator-value"><strong id="ema-value">—</strong><span id="ema-status">calculando</span></div><div class="signal-bar"><span id="ema-bar"></span></div></div>
-                <div class="indicator-row"><div class="indicator-icon rsi-icon">◒</div><div class="indicator-name"><strong>Força</strong><span>RSI · 14 períodos</span></div><div class="indicator-value"><strong id="rsi-value">—</strong><span id="rsi-status">calculando</span></div><div class="signal-bar"><span id="rsi-bar"></span></div></div>
-                <div class="indicator-row"><div class="indicator-icon bb-icon">∿</div><div class="indicator-name"><strong>Volatilidade</strong><span>Bollinger · 20 × 2</span></div><div class="indicator-value"><strong id="bb-value">—</strong><span id="bb-status">calculando</span></div><div class="signal-bar"><span id="bb-bar"></span></div></div>
-                <div class="indicator-row"><div class="indicator-icon volume-icon">▥</div><div class="indicator-name"><strong>Participação</strong><span>Volume relativo</span></div><div class="indicator-value"><strong id="volume-value">—</strong><span id="volume-status">calculando</span></div><div class="signal-bar"><span id="volume-bar"></span></div></div>
-              </div>
-              <div class="support-resistance"><div><span class="eyebrow">RESISTÊNCIA · 20 CANDLES</span><strong class="mono danger-text" id="resistance-value">—</strong></div><div class="sr-divider"><span></span></div><div class="sr-right"><span class="eyebrow">SUPORTE · 20 CANDLES</span><strong class="mono positive-text" id="support-value">—</strong></div></div>
-            </article>
-          </section>
-
-          <section class="risk-section" id="risk" aria-labelledby="risk-title">
-            <div class="section-heading section-heading--wide"><div><span class="eyebrow accent-label">02 · DISCIPLINA ANTES DA ENTRADA</span><h2 id="risk-title">Blindagem de banca</h2><p>Defina quanto pode perder antes de pensar no quanto pode ganhar.</p></div><span class="section-note"><span class="status-dot"></span> limites salvos neste navegador</span></div>
-            <div class="risk-layout">
-              <article class="settings-card panel-card">
-                <div class="card-topline"><div class="card-kicker"><span class="card-icon">⚙</span><span>PARÂMETROS DE RISCO</span></div><span class="saved-label" id="settings-saved">salvo localmente</span></div>
-                <div class="form-grid">
-                  <label class="field-label">Minha banca <span>saldo disponível</span><div class="input-with-prefix"><span id="currency-prefix">R$</span><input id="bankroll-input" type="number" min="0" step="50" value="1000" /></div></label>
-                  <label class="field-label">Moeda de referência <span>formato dos valores</span><div class="select-wrap"><select id="currency-input"><option value="BRL">Real brasileiro (R$)</option><option value="USD">Dólar americano ($)</option></select><span>⌄</span></div></label>
-                  <label class="field-label">Risco por trade <span>recomendado: 1–2%</span><div class="input-with-suffix"><input id="risk-pct-input" type="number" min="1" max="2" step="0.1" value="1.5" /><span>%</span></div></label>
-                  <label class="field-label">Stop loss diário <span>trava operacional</span><div class="input-with-suffix"><input id="daily-limit-input" type="number" min="3" max="4" step="0.1" value="3.5" /><span>%</span></div></label>
-                  <label class="field-label">Meta de stop win <span>sugestão: 4–6%</span><div class="input-with-suffix"><input id="stop-win-input" type="number" min="4" max="6" step="0.1" value="5" /><span>%</span></div></label>
-                </div>
-                <div class="settings-note"><span>i</span><p>Com risco de <strong id="settings-risk-copy">1,5%</strong>, dez perdas seguidas consomem aproximadamente <strong id="ten-losses-copy">15%</strong> da banca — desconfortável, mas não fatal.</p></div>
-              </article>
-
-              <article class="checklist-card panel-card">
-                <div class="card-topline"><div class="card-kicker"><span class="card-icon">☑</span><span>CHECKLIST MENTAL PRÉ-TRADE</span></div><span class="mini-label" id="checklist-status">0 / 3</span></div>
-                <p class="checklist-intro">O sinal só fica liberado quando você confirma as três condições abaixo.</p>
-                <label class="check-row"><input type="checkbox" data-check="0" /><span class="custom-check">✓</span><span>Estou operando em conta Demo ou dentro do meu limite.</span></label>
-                <label class="check-row"><input type="checkbox" data-check="1" /><span class="custom-check">✓</span><span>Aceito perder o valor definido no Stop Loss desta operação.</span></label>
-                <label class="check-row"><input type="checkbox" data-check="2" /><span class="custom-check">✓</span><span>Estou calmo e sem pressa para recuperar perdas anteriores.</span></label>
-                <button class="primary-button full-width" id="validate-analysis" disabled>Validar checklist e liberar leitura <span>→</span></button>
-              </article>
-            </div>
-          </section>
-
-          <section class="journal-section" aria-labelledby="journal-title">
-            <div class="section-heading section-heading--wide"><div><span class="eyebrow accent-label">03 · REGISTRO DO DIA</span><h2 id="journal-title">Resultado sem emoção</h2><p>Registre o que aconteceu. O limite não negocia com a ansiedade.</p></div><button class="text-button" id="reset-day">Zerar sessão <span>↻</span></button></div>
-            <article class="journal-card panel-card">
-              <div class="journal-balance"><span class="eyebrow">P&amp;L DO DIA</span><strong id="journal-pnl">R$ 0,00</strong><span class="muted-text" id="journal-pnl-copy">Nenhum resultado registrado</span></div>
-              <div class="journal-progress"><div class="progress-head"><span>Distância até o limite</span><strong id="journal-progress-label">100% de margem</strong></div><div class="meter-track meter-track--large"><span id="journal-progress-fill"></span></div><div class="progress-foot"><span id="journal-limit-copy">Limite de perda: R$ 35,00</span><span id="journal-stopwin-copy">Stop win: +R$ 50,00</span></div></div>
-              <div class="journal-actions"><label class="amount-field"><span>Valor do resultado</span><div class="input-with-prefix"><span id="trade-currency-prefix">R$</span><input id="trade-amount" type="number" min="0" step="1" value="15" /></div></label><div class="result-buttons"><button class="result-button result-win" id="register-win"><span>↗</span> Registrar Win</button><button class="result-button result-loss" id="register-loss"><span>↘</span> Registrar Loss</button></div></div>
-            </article>
-            <div class="lockout-alert" id="lockout-alert" hidden><span class="alert-icon">!</span><div><strong>ALERTA VERMELHO DE BLOQUEIO</strong><p>Seu limite diário foi atingido. Feche a corretora e encerre a sessão — proteger o próximo trade começa por respeitar este momento.</p></div><button id="dismiss-alert" aria-label="Fechar alerta">×</button></div>
-          </section>
-
-          <section class="manual-section" id="manual" aria-labelledby="manual-title">
-            <div class="section-heading section-heading--wide"><div><span class="eyebrow accent-label">04 · APRENDER É PARTE DA ESTRATÉGIA</span><h2 id="manual-title">Manual de Sobrevivência no Day Trade</h2><p>Uma boa entrada não compensa uma banca sem regra.</p></div><span class="manual-mark">TG / PLAYBOOK</span></div>
-            <div class="manual-grid">
-              <article class="manual-intro panel-card"><div class="manual-number">01</div><h3>Teste sem colocar dinheiro em jogo.</h3><p>Use este painel junto de uma conta demo ou simulador. A primeira vitória é provar que você consegue seguir seu próprio plano quando o mercado acelera.</p><a href="https://testnet.binance.vision/" target="_blank" rel="noreferrer" class="outline-button">Conhecer Binance Demo <span>↗</span></a></article>
-              <div class="manual-rules">
-                <article class="rule-item is-open"><button class="rule-toggle" aria-expanded="true"><span class="rule-index">01</span><span><strong>Comece no simulador</strong><small>Binance Mock Trading ou TradingView Paper Trading</small></span><span class="rule-chevron">⌄</span></button><div class="rule-content"><p>Configure o mesmo ativo, timeframe e tamanho de posição que você usaria no papel. Só migre quando tiver histórico suficiente para avaliar disciplina — não apenas uma sequência de ganhos.</p></div></article>
-                <article class="rule-item"><button class="rule-toggle" aria-expanded="false"><span class="rule-index">02</span><span><strong>Respeite o stop sem negociar</strong><small>Preço médio não salva uma tese quebrada</small></span><span class="rule-chevron">⌄</span></button><div class="rule-content"><p>Nunca faça preço médio em operação perdedora e nunca mova o stop para mais longe. O risco foi definido quando você ainda estava calmo.</p></div></article>
-                <article class="rule-item"><button class="rule-toggle" aria-expanded="false"><span class="rule-index">03</span><span><strong>Evite o ruído de notícia</strong><small>Volatilidade não é confirmação</small></span><span class="rule-chevron">⌄</span></button><div class="rule-content"><p>Evite horários de notícias econômicas de alto impacto até ter experiência específica com esse cenário. Um candle veloz pode atravessar seu risco antes de qualquer decisão racional.</p></div></article>
-                <article class="rule-item"><button class="rule-toggle" aria-expanded="false"><span class="rule-index">04</span><span><strong>Registre cada sessão</strong><small>Seu diário mostra padrões que a memória esconde</small></span><span class="rule-chevron">⌄</span></button><div class="rule-content"><p>Escreva contexto, motivo da entrada, estado emocional e se respeitou o plano. O objetivo é encontrar comportamentos repetidos, não colecionar prints de operações vencedoras.</p></div></article>
-                <article class="rule-item"><button class="rule-toggle" aria-expanded="false"><span class="rule-index">05</span><span><strong>Saiba a hora de parar</strong><small>Stop loss diário e stop win são compromissos</small></span><span class="rule-chevron">⌄</span></button><div class="rule-content"><p>Ao atingir o stop loss diário, feche a corretora. Ao alcançar o stop win sugerido de 4% a 6%, considere encerrar e evitar devolver lucro por ganância.</p></div></article>
-              </div>
-            </div>
-          </section>
-
-          <footer class="site-footer"><div><span class="brand-shield brand-shield--tiny"><span>TG</span></span><strong>tradeguard AI</strong></div><p>Análise técnica não é promessa de lucro. Use com responsabilidade, em conta demo, e nunca arrisque o que não pode perder.</p><span class="footer-tag">© 2026 · proteção antes da ação</span></footer>
         </div>
+        <nav class="bottom-nav" aria-label="Navegação inferior"><button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Radar IA</span></button><button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Minha Banca</span></button><button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Guia &amp; Dicas</span></button></nav>
       </main>
     </div>
-    <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-icon">✓</span><span id="toast-copy">Análise atualizada.</span></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"><i data-lucide="check-circle-2"></i><span id="toast-copy">Análise atualizada.</span></div>
   </body>
 </html>

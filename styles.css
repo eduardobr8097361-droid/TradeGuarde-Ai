@@ -1,5 +1,2 @@
 
-.select-wrap { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: rgba(3,8,16,.3); transition: .2s ease; }
-.select-wrap:focus-within { border-color: rgba(110,168,255,.65); box-shadow: 0 0 0 3px rgba(110,168,255,.08); }
-.select-wrap select { appearance: none; min-width: 0; width: 100%; border: 0; outline: 0; padding: 10px 0; color: var(--text); background: transparent; font: 500 11px var(--mono); cursor: pointer; }
-.select-wrap > span { color: var(--muted); font-size: 14px; pointer-events: none; }
+.toast.is-error { border-color: rgba(239,68,68,.35); color: var(--coral); background: #2b171b; }

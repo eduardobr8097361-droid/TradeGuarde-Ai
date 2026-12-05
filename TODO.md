@@ -1,47 +1,40 @@
-# TradeGuard AI — entregas e critérios
+# TradeGuard AI — critérios da refatoração SaaS
 
-## Dashboard de análise em tempo real
+## Navegação e design
 
-- [ ] O aplicativo é moderno, responsivo e mobile-first, com estilo fintech dark mode em azul-marinho e acentos verde/vermelho neon discretos.
-- [ ] O aplicativo deixa claro que não executa ordens financeiras reais diretamente e deve ser usado com contas Demo/Simuladores, como Binance Mock Trading ou TradingView Paper Trading.
-- [ ] A integração usa a API pública gratuita da Binance via REST/WebSocket para dados de candles e preços em tempo real.
-- [ ] O usuário pode analisar BTC/USDT, ETH/USDT, PAXG/USDT e EUR/USDT.
-- [ ] O usuário pode alternar os timeframes 5m, 15m e 1h.
-- [ ] O app exibe gráfico de velas interativo com EMA 9, EMA 21 e Bandas de Bollinger.
+- [ ] O app apresenta somente três áreas claras: Radar IA, Minha Banca e Guia & Dicas.
+- [ ] A navegação é lateral no desktop e um menu inferior fixo no mobile.
+- [ ] O visual usa Dark Navy `#0B0F19`, cartões `#111827`, bordas `#1F2937`, tipografia moderna e cores esmeralda, coral e âmbar para estados.
+- [ ] A primeira tela é limpa e compreensível para iniciantes, sem exigir configuração de indicadores ou leitura de gráfico.
+- [ ] O app mantém o aviso de uso em conta Demo/Paper Trading e não executa ordens reais.
 
-## Motor de análise gráfica
+## Radar IA
 
-- [ ] O app calcula EMA 9 e EMA 21 para direção de tendência.
-- [ ] O app calcula RSI de 14 períodos para sobrecompra acima de 70 e sobrevenda abaixo de 30.
-- [ ] O app calcula Bandas de Bollinger de 20 períodos com desvio 2.
-- [ ] O app analisa volume e suporte/resistência pelas máximas e mínimas das últimas 20 velas.
-- [ ] O Radar de Decisão IA cruza as quatro estratégias e exibe COMPRA, VENDA ou AGUARDAR.
-- [ ] COMPRA considera EMA 9 acima da EMA 21, RSI entre 40 e 65, preço tocando/saindo da banda média/inferior e volume crescente.
-- [ ] VENDA considera EMA 9 abaixo da EMA 21, RSI entre 35 e 60 e rejeição da banda média/superior.
-- [ ] AGUARDAR é priorizado quando o mercado está lateralizado ou os indicadores estão conflitantes, incluindo tendência de alta com RSI acima de 75.
-- [ ] Para COMPRA/VENDA, o app calcula preço de entrada, Stop Loss baseado em estrutura/ATR, Take Profit com relação risco/retorno mínima de 1:2 e explicação didática em português.
+- [ ] O usuário escolhe 1 min, 2 min ou 5 min, com 5 min selecionado inicialmente.
+- [ ] O CTA principal exibe exatamente “ANALISAR MELHOR ENTRADA AGORA”.
+- [ ] Ao clicar, existe varredura visual de aproximadamente 2–3 segundos nos quatro ativos públicos: BTC/USDT, ETH/USDT, PAXG/USDT e EUR/USDT.
+- [ ] A varredura cruza EMA 9/21, RSI 14, Bandas de Bollinger e volume nos bastidores e escolhe o ativo com melhor confluência.
+- [ ] Confluência igual ou superior a 75% exibe ativo, nome, probabilidade técnica, direção COMPRA/VENDA, fechamento da vela, cronômetro, frase humana e gráfico simplificado opcional.
+- [ ] Sem confluência suficiente, o app exibe “MERCADO INSTÁVEL — NÃO OPERAR AGORA”, explica o motivo, informa o próximo ciclo e oferece alerta sonoro.
+- [ ] O horizonte de 2 minutos agrega candles públicos de 1 minuto para manter a unidade solicitada sem falsificar dados.
 
-## Blindagem de banca
+## Minha Banca
 
-- [ ] O usuário insere banca em BRL ou USD e o app calcula risco permitido de 1% a 2% por operação.
-- [ ] A interface explica que a faixa de risco foi escolhida para tolerar até 10 perdas consecutivas sem quebrar a banca.
-- [ ] O stop loss diário é configurado entre 3% e 4% da banca.
-- [ ] O usuário pode registrar resultado do trade como Win/Loss e o saldo do dia é atualizado.
-- [ ] Ao atingir o limite diário, o app exibe alerta vermelho de bloqueio pedindo para fechar a corretora.
-- [ ] O app sugere stop win entre +4% e +6% para evitar devolver lucro.
-- [ ] O checklist tem as três caixas obrigatórias: conta Demo/limite, aceitação do stop e estado emocional sem pressa de recuperar perdas.
-- [ ] O sinal só é liberado após o checklist estar completo e dentro dos limites da banca.
+- [ ] O usuário informa a banca e escolhe BRL ou USD.
+- [ ] O app mostra cartões grandes de entrada recomendada a 2%, stop loss diário a 4% e stop win a 6%.
+- [ ] Gain/Loss atualiza P&L e uma barra de saúde diária.
+- [ ] Ao atingir o stop loss diário, aparece bloqueio amigável recomendando descanso até amanhã.
+- [ ] Ao atingir o stop win, o app recomenda encerrar e impede novos registros na sessão.
 
-## Manual de sobrevivência
+## Guia & Dicas
 
-- [ ] Existe uma seção educativa “Manual de Sobrevivência no Day Trade”.
-- [ ] O manual ensina a testar gratuitamente em Binance Mock Trading/TradingView antes de usar dinheiro real.
-- [ ] O manual lista as cinco regras de ouro: não fazer preço médio em operação perdedora, não operar sem Stop Loss, respeitar o gerenciamento de risco, evitar notícias econômicas de alto impacto e manter diário de trades.
+- [ ] FAQ expansível explica o uso em três etapas: abrir conta Demo, analisar aqui e executar somente no simulador no horário indicado.
+- [ ] O guia contém cinco regras de ouro: risco, emoção, notícias, não dobrar para recuperar perdas e não fazer preço médio em perda.
+- [ ] O rodapé inclui disclaimer profissional sobre apoio educacional, análise estatística e riscos do mercado.
 
-## Operação e entrega
+## Operação
 
-- [ ] O projeto é composto por HTML/CSS/JS estático, estruturado e pronto para hospedagem.
-- [ ] O preview roda na porta declarada pelo projeto.
-- [ ] O manifesto `/manus-routes.json` lista a rota `/`.
-- [ ] Diagnósticos de JavaScript, HTML, CSS e JSON estão configurados e sem erros acionáveis.
-- [ ] A versão final é salva no repositório canônico como checkpoint.
+- [ ] O projeto continua estático, responsivo e pronto para publicação.
+- [ ] `/manus-routes.json` responde na raiz.
+- [ ] JavaScript, build `dist/`, preview HTTP e endpoint público da Binance são validados.
+- [ ] A alteração é salva no repositório canônico em checkpoint.
