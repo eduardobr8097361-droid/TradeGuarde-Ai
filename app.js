@@ -90,11 +90,94 @@ async function scanMarkets() {
     console.error("Falha inesperada na varredura", error); clearInterval(scanTimer); hide("#scan-state"); show("#ready-card"); $("#scan-button").disabled = false; showToast("Não foi possível concluir a leitura. Tente novamente.", "error");
   }
 }
-function nextCandleDate() { const minutes = Number.parseInt(state.horizon, 10); const ms = minutes * 60000; return new Date(Math.ceil(Date.now() / ms) * ms); }
+function horizonMs() { return Number.parseInt(state.horizon, 10) * 60000; }
+function nextCandleDate() { const ms = horizonMs(); return new Date(Math.ceil(Date.now() / ms) * ms); }
+function entryTargetDate() { return new Date(Date.now() + horizonMs()); }
 function formatCountdown(target) { const seconds = Math.max(0, Math.ceil((target.getTime() - Date.now()) / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; }
-function startCountdown() { clearInterval(countdownTimer); const update = () => { const target = nextCandleDate(); const formatted = formatCountdown(target); setText("#entry-countdown", formatted); setText("#waiting-countdown", formatted); setText("#entry-time", target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })); setText("#waiting-next-time", `próximo ciclo relevante às ${target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`); if (formatted === "00:00" && $("#sound-alert")?.checked) beep(); }; update(); countdownTimer = setInterval(update, 1000); }
-function renderScanResult() { const result = selectedResult; if (!result || result.confidence < 75 || result.type === "neutral") { show("#waiting-card"); hide("#opportunity-card"); setText("#waiting-reason", "Os 4 ativos monitorados estão sem direção clara o bastante neste momento. Entrar agora seria aposta, não estratégia."); startCountdown(); return; } hide("#waiting-card"); show("#opportunity-card"); const asset = assets[result.symbol]; setText("#opportunity-asset", asset.label); setText("#opportunity-name", asset.name); setText("#opportunity-confidence", `Probabilidade técnica: ${result.confidence}%`); setText("#opportunity-icon", asset.icon); setText("#direction-label", result.type === "buy" ? "COMPRAR" : "VENDER"); setText("#direction-sub", result.type === "buy" ? "ALTA CONFIRMADA" : "BAIXA CONFIRMADA"); $("#direction-banner").classList.toggle("coral-state", result.type === "sell"); setText("#entry-instruction", `Prepare-se no simulador. Aguarde o fechamento da vela das ${nextCandleDate().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.`); setText("#human-summary", humanSummary(result)); setText("#result-entry", price(result.entry, result.symbol)); setText("#result-stop", price(result.stop, result.symbol)); setText("#result-target", price(result.target, result.symbol)); scanCandles = result.candles; startCountdown(); }
-function drawMiniChart() { const canvas = $("#mini-chart"); if (!canvas || !scanCandles) return; const rect = canvas.getBoundingClientRect(); const ratio = window.devicePixelRatio || 1; canvas.width = rect.width * ratio; canvas.height = 150 * ratio; const context = canvas.getContext("2d"); context.scale(ratio, ratio); const width = rect.width; const height = 150; const values = scanCandles.slice(-60).map((candle) => candle.close); const min = Math.min(...values); const max = Math.max(...values); context.strokeStyle = selectedResult?.type === "sell" ? "#EF4444" : "#10B981"; context.lineWidth = 2; context.beginPath(); values.forEach((value, index) => { const x = index / (values.length - 1) * width; const y = height - 14 - ((value - min) / (max - min || 1)) * (height - 28); if (index === 0) context.moveTo(x, y); else context.lineTo(x, y); }); context.stroke(); context.lineTo(width, height); context.lineTo(0, height); context.closePath(); const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, selectedResult?.type === "sell" ? "rgba(239,68,68,.22)" : "rgba(16,185,129,.22)"); gradient.addColorStop(1, "rgba(17,24,39,0)"); context.fillStyle = gradient; context.fill(); }
+function updateHorizonUI() {
+  const label = `${Number.parseInt(state.horizon, 10)} min`;
+  $$('[data-horizon]').forEach((button) => button.classList.toggle("is-active", button.dataset.horizon === state.horizon));
+  setText("#broker-time-value", label);
+  const extra = state.horizon === "2m" ? " Acompanhe com candles de 1 min e expire em 2 min." : "";
+  setText("#broker-time-help", `Na corretora, deixe o gráfico e a expiração configurados em ${label} para acompanhar esta operação.${extra}`);
+  setText("#result-broker-time", label);
+  setText("#waiting-broker-time", `Tempo na corretora: ${label}`);
+}
+function preparationState(remainingMs, type) {
+  const action = type === "sell" ? "VENDER" : "COMPRAR";
+  if (remainingMs > 60000) return { cls: "is-prepare", badge: "Janela de preparação", hint: "Abra a corretora com calma", instruction: `Abra a corretora, escolha ${assets[selectedResult.symbol].label} e deixe o tempo em ${state.horizon}.` };
+  if (remainingMs > 30000) return { cls: "is-attention", badge: "Prepare-se: menos de 1 min", hint: "Confira ativo e tempo", instruction: `Confira o ativo, o tempo de ${state.horizon} e deixe a ordem pronta no simulador.` };
+  if (remainingMs > 0) return { cls: "is-imminent", badge: "Atenção: faltam menos de 30s", hint: "Deixe a ordem pronta", instruction: `Fique pronto: o momento exato de ${action} está chegando.` };
+  if (remainingMs > -60000) return { cls: "is-now", badge: `HORA DE ENTRAR: ${action} AGORA`, hint: "Execute somente na conta Demo", instruction: `Clique em ${action} agora no simulador e registre o resultado na aba Banca.` };
+  return { cls: "is-missed", badge: "Momento passou — nova análise", hint: "Janela expirada", instruction: "A janela ideal expirou. Toque em Nova análise para projetar a próxima entrada." };
+}
+let lastBeepTarget = null;
+function startCountdown() {
+  clearInterval(countdownTimer);
+  const update = () => {
+    const now = Date.now();
+    if (selectedResult?.entryAt && !$("#opportunity-card").hidden) {
+      const remaining = selectedResult.entryAt - now;
+      const seconds = Math.max(0, Math.ceil(remaining / 1000));
+      const formatted = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      const prep = preparationState(remaining, selectedResult.type);
+      const panel = $("#prep-panel");
+      panel.classList.remove("is-prepare", "is-attention", "is-imminent", "is-now", "is-missed");
+      panel.classList.add(prep.cls);
+      panel.classList.toggle("is-sell", selectedResult.type === "sell");
+      setText("#prep-badge-label", prep.badge);
+      setText("#prep-hint", prep.hint);
+      setText("#prep-instruction", prep.instruction);
+      setText("#prep-window", formatted);
+      setText("#entry-countdown", formatted);
+      setText("#prep-window-copy", remaining > 0 ? "para o momento da entrada" : "momento da entrada");
+      setText("#action-label", selectedResult.type === "sell" ? "EXECUTAR VENDA ÀS" : "EXECUTAR COMPRA ÀS");
+      setText("#entry-time", new Date(selectedResult.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      const lead = Math.max(selectedResult.leadMs || 1, 1);
+      $("#prep-progress").style.width = `${clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
+      if (remaining <= 0 && remaining > -1500 && lastBeepTarget !== selectedResult.entryAt && $("#sound-alert")?.checked) { beep(); lastBeepTarget = selectedResult.entryAt; }
+    }
+    if (!$("#waiting-card").hidden) {
+      const target = nextCandleDate();
+      const seconds = Math.max(0, Math.ceil((target.getTime() - now) / 1000));
+      setText("#waiting-countdown", `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`);
+      setText("#waiting-next-time", `próximo ciclo relevante às ${target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+      if (seconds === 0 && $("#sound-alert")?.checked) beep();
+    }
+  };
+  update();
+  countdownTimer = setInterval(update, 250);
+}
+function renderScanResult() {
+  const result = selectedResult;
+  updateHorizonUI();
+  if (!result || result.confidence < 75 || result.type === "neutral") {
+    show("#waiting-card");
+    hide("#opportunity-card");
+    setText("#waiting-reason", "Os 4 ativos monitorados estão sem direção clara o bastante neste momento. Entrar agora seria aposta, não estratégia.");
+    startCountdown();
+    return;
+  }
+  result.entryAt = entryTargetDate().getTime();
+  result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
+  hide("#waiting-card");
+  show("#opportunity-card");
+  const asset = assets[result.symbol];
+  setText("#opportunity-asset", asset.label);
+  setText("#opportunity-name", asset.name);
+  setText("#opportunity-confidence", `Probabilidade técnica: ${result.confidence}%`);
+  setText("#opportunity-icon", asset.icon);
+  setText("#direction-label", result.type === "buy" ? "COMPRAR" : "VENDER");
+  setText("#direction-sub", result.type === "buy" ? "ALTA CONFIRMADA" : "BAIXA CONFIRMADA");
+  $("#direction-banner").classList.toggle("coral-state", result.type === "sell");
+  setText("#human-summary", humanSummary(result));
+  setText("#result-entry", price(result.entry, result.symbol));
+  setText("#result-stop", price(result.stop, result.symbol));
+  setText("#result-target", price(result.target, result.symbol));
+  scanCandles = result.candles;
+  startCountdown();
+}
+function drawMiniChart() { const canvas = $("#mini-chart"); if (!canvas || !scanCandles) return; const rect = canvas.getBoundingClientRect(); const ratio = window.devicePixelRatio || 1; canvas.width = rect.width * ratio; canvas.height = 150 * ratio; const context = canvas.getContext("2d"); context.scale(ratio, ratio); const width = rect.width; const height = 150; const values = scanCandles.slice(-60).map((candle) => candle.close); const min = Math.min(...values); const max = Math.max(...values); context.strokeStyle = selectedResult?.type === "sell" ? "#F43F5E" : "#10B981"; context.lineWidth = 2; context.beginPath(); values.forEach((value, index) => { const x = index / (values.length - 1) * width; const y = height - 14 - ((value - min) / (max - min || 1)) * (height - 28); if (index === 0) context.moveTo(x, y); else context.lineTo(x, y); }); context.stroke(); context.lineTo(width, height); context.lineTo(0, height); context.closePath(); const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, selectedResult?.type === "sell" ? "rgba(244,63,94,.22)" : "rgba(16,185,129,.22)"); gradient.addColorStop(1, "rgba(17,24,39,0)"); context.fillStyle = gradient; context.fill(); }
 function beep() { try { audioContext ||= new AudioContext(); const oscillator = audioContext.createOscillator(); const gain = audioContext.createGain(); oscillator.frequency.value = 740; gain.gain.value = .06; oscillator.connect(gain); gain.connect(audioContext.destination); oscillator.start(); oscillator.stop(audioContext.currentTime + .12); } catch { /* audio is optional */ } }
 
 function bankLock() { const limit = state.bankroll * .04; const target = state.bankroll * .06; if (limit > 0 && state.dailyPnl <= -limit) return { title: "Você chegou ao limite de hoje.", copy: "Feche a corretora, respire e volte amanhã. Parar no limite é parte da estratégia." }; if (target > 0 && state.dailyPnl >= target) return { title: "Meta de hoje alcançada.", copy: "Você protegeu o lucro. Encerre a sessão e volte amanhã com a mesma disciplina." }; return null; }
@@ -105,7 +188,7 @@ function setTab(tab) { activeTab = tab; $$("[data-panel]").forEach((panel) => { 
 function showToast(message, tone = "success") { const toast = $("#toast"); setText("#toast-copy", message); toast.classList.toggle("is-error", tone === "error"); toast.classList.add("is-visible"); clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 3400); }
 function bindEvents() {
   $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
-  $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; $$('[data-horizon]').forEach((item) => item.classList.toggle("is-active", item === button)); saveState(); showToast(`Horizonte de ${button.textContent} selecionado.`); }));
+  $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; hide("#opportunity-card"); hide("#waiting-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
   $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
   $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
   $("#register-gain").addEventListener("click", () => registerResult("gain")); $("#register-loss").addEventListener("click", () => registerResult("loss"));
@@ -113,5 +196,5 @@ function bindEvents() {
   $("#currency-input").addEventListener("change", (event) => { state.currency = event.target.value === "USD" ? "USD" : "BRL"; saveState(); updateBank(); showToast("Moeda atualizada."); });
   $$(".faq-toggle").forEach((button) => button.addEventListener("click", () => { const item = button.closest(".faq-item"); const open = item.classList.toggle("is-open"); button.setAttribute("aria-expanded", String(open)); }));
 }
-function init() { state.dayKey = getDayKey(); saveState(); setText("#topbar-date", new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "").toUpperCase()); updateBank(); bindEvents(); window.lucide?.createIcons(); }
+function init() { state.dayKey = getDayKey(); saveState(); setText("#topbar-date", new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "").toUpperCase()); updateHorizonUI(); updateBank(); bindEvents(); window.lucide?.createIcons(); }
 init();

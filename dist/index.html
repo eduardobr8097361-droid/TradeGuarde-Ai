@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B0F19" />
+    <meta name="theme-color" content="#0D1117" />
     <meta name="description" content="TradeGuard AI: descubra entradas com mais disciplina e proteja sua banca em contas demo." />
     <title>TradeGuard AI — Radar inteligente para iniciantes</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,9 +19,9 @@
         <a class="brand" href="#radar" data-tab-link="radar"><span class="brand-mark"><i data-lucide="shield-check"></i></span><span><strong>tradeguard</strong><small>AI / proteção simples</small></span></a>
         <div class="sidebar-label">MENU PRINCIPAL</div>
         <nav class="side-nav" aria-label="Navegação principal">
-          <button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Radar IA</span><b>01</b></button>
-          <button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Minha Banca</span><b>02</b></button>
-          <button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Guia &amp; Dicas</span><b>03</b></button>
+          <button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Analisar / Sinais</span><b>01</b></button>
+          <button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Banca &amp; Limites</span><b>02</b></button>
+          <button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Dicas</span><b>03</b></button>
         </nav>
         <div class="sidebar-bottom"><div class="safe-badge"><span></span><div><strong>Modo protegido</strong><small>Somente Demo / Paper Trading</small></div></div><p>Dados públicos da Binance<br />sem ordens automáticas.</p></div>
       </aside>
@@ -31,9 +31,11 @@
 
         <div class="content-wrap">
           <section class="tab-panel is-active" id="tab-radar" data-panel="radar">
-            <div class="page-header"><div><span class="overline">RADAR IA <span class="overline-line"></span> LEITURA EM 1 CLIQUE</span><h1>Encontre uma entrada<br /><span>sem complicar.</span></h1><p>O TradeGuard varre os mercados e traduz os sinais em uma decisão simples para você.</p></div><div class="header-note"><i data-lucide="info"></i><span>Você decide. A IA<br />só organiza os dados.</span></div></div>
+            <div class="page-header"><div><span class="overline">ANALISAR / SINAIS <span class="overline-line"></span> PREPARAÇÃO DE 1 A 5 MIN</span><h1>Encontre uma entrada<br /><span>sem complicar.</span></h1><p>O TradeGuard varre os mercados e traduz os sinais em uma decisão simples para você.</p></div><div class="header-note"><i data-lucide="info"></i><span>Você decide. A IA<br />só organiza os dados.</span></div></div>
 
-            <div class="radar-control card-surface"><div class="control-copy"><span class="step-number">01</span><div><strong>Qual é o seu horizonte?</strong><small>Escolha por quanto tempo pretende ficar na operação.</small></div></div><div class="horizon-pills" role="group" aria-label="Tempo de operação"><button data-horizon="1m">1 min</button><button data-horizon="2m">2 min</button><button class="is-active" data-horizon="5m">5 min</button></div></div>
+            <div class="radar-control card-surface"><div class="control-copy"><span class="step-number">01</span><div><strong>Qual tempo selecionar na corretora?</strong><small>Escolha o gráfico e a expiração que pretende usar.</small></div></div><div class="horizon-pills" role="group" aria-label="Tempo de operação"><button data-horizon="1m">1 min</button><button data-horizon="2m">2 min</button><button class="is-active" data-horizon="5m">5 min</button></div></div>
+
+            <div class="broker-time card-surface"><div class="broker-time-icon"><i data-lucide="timer"></i></div><div class="broker-time-copy"><span class="overline">TEMPO NA CORRETORA</span><strong id="broker-time-value">5 min</strong><p id="broker-time-help">Na corretora, deixe o gráfico e a expiração configurados em 5 min para acompanhar esta operação.</p></div><span class="broker-time-chip"><i data-lucide="check"></i> alinhado ao seletor</span></div>
 
             <div class="hero-cta-wrap"><button class="hero-cta" id="scan-button"><span class="cta-icon"><i data-lucide="sparkles"></i></span><span><strong>ANALISAR MELHOR ENTRADA AGORA</strong><small>Varredura inteligente nos 4 ativos mais líquidos</small></span><i class="cta-arrow" data-lucide="arrow-right"></i></button><div class="scan-trust"><span><i data-lucide="database"></i> Dados públicos Binance</span><span><i data-lucide="lock-keyhole"></i> Sem ordens reais</span></div></div>
 
@@ -44,13 +46,13 @@
             <div class="result-card card-surface" id="opportunity-card" hidden>
               <div class="result-top"><div class="result-status"><span class="result-pulse"></span><span>OPORTUNIDADE COM CONFLUÊNCIA</span></div><span class="confidence-pill" id="opportunity-confidence">Probabilidade técnica: 82%</span></div>
               <div class="result-main"><div class="asset-identity"><span class="asset-icon" id="opportunity-icon">₿</span><div><span class="overline">ATIVO SELECIONADO</span><h2 id="opportunity-asset">BTC/USDT</h2><p id="opportunity-name">Bitcoin</p></div></div><div class="direction-banner direction-buy" id="direction-banner"><span class="direction-label" id="direction-label">COMPRAR</span><span class="direction-sub" id="direction-sub">ALTA CONFIRMADA</span></div></div>
-              <div class="entry-box"><div class="entry-copy"><span class="overline">QUANDO ENTRAR</span><strong id="entry-time">--:--:--</strong><p id="entry-instruction">Prepare-se no simulador. Aguarde o fechamento da vela atual.</p></div><div class="countdown"><span>faltam</span><strong id="entry-countdown">00:00</strong><small>para o próximo fechamento</small></div></div>
+              <div class="prep-panel" id="prep-panel"><div class="prep-head"><span class="prep-badge" id="prep-badge"><span class="prep-dot"></span><span id="prep-badge-label">Janela de preparação</span></span><span class="prep-hint" id="prep-hint">Abra a corretora com calma</span></div><div class="prep-grid"><div class="prep-block"><span class="overline">TEMPO NA CORRETORA</span><strong id="result-broker-time">5 min</strong><small>gráfico e expiração</small></div><div class="prep-block"><span class="overline">JANELA DE PREPARAÇÃO</span><strong id="prep-window">00:00</strong><small id="prep-window-copy">para o momento da entrada</small></div><div class="prep-block prep-action"><span class="overline" id="action-label">EXECUTAR COMPRA ÀS</span><strong id="entry-time">--:--:--</strong><small id="entry-countdown">00:00</small></div></div><div class="prep-timeline"><span id="prep-progress"></span></div><p class="prep-instruction" id="prep-instruction">Abra a corretora com calma e aguarde o momento indicado.</p></div>
               <div class="human-summary"><i data-lucide="message-circle"></i><p id="human-summary">O preço acabou de ganhar força compradora após tocar uma zona segura de suporte.</p></div>
               <div class="result-levels"><div><span>Entrada de referência</span><strong id="result-entry">—</strong></div><div><span>Stop Loss</span><strong class="coral" id="result-stop">—</strong></div><div><span>Alvo 1:2</span><strong class="emerald" id="result-target">—</strong></div></div>
               <div class="result-actions"><button class="secondary-button" id="toggle-chart"><i data-lucide="line-chart"></i> Ver gráfico simplificado</button><button class="ghost-button" id="new-scan">Nova análise <i data-lucide="refresh-cw"></i></button></div><canvas id="mini-chart" height="150" hidden></canvas><div class="result-disclaimer"><i data-lucide="shield-alert"></i> Este é um sinal estatístico para conta Demo/Paper Trading. O TradeGuard não envia ordens.</div>
             </div>
 
-            <div class="waiting-card card-surface" id="waiting-card" hidden><div class="waiting-icon"><i data-lucide="pause-circle"></i></div><div class="waiting-content"><div class="result-status waiting-status"><span></span><span>DISCIPLINA ATIVA</span></div><h2>MERCADO INSTÁVEL —<br /><span>NÃO OPERAR AGORA</span></h2><p id="waiting-reason">Os 4 ativos monitorados estão sem direção clara no momento. Entrar agora seria aposta, não estratégia.</p><div class="next-scan"><div><span class="overline">VOLTE A ANALISAR EM</span><strong id="waiting-countdown">00:00</strong><small id="waiting-next-time">próximo ciclo relevante às --:--</small></div><label class="sound-toggle"><input type="checkbox" id="sound-alert" /><span class="toggle-ui"></span><span>Avisar-me com um bipe</span></label></div></div><button class="new-waiting-scan ghost-button" id="new-scan-waiting">Nova análise <i data-lucide="refresh-cw"></i></button></div>
+            <div class="waiting-card card-surface" id="waiting-card" hidden><div class="waiting-icon"><i data-lucide="pause-circle"></i></div><div class="waiting-content"><div class="result-status waiting-status"><span></span><span>DISCIPLINA ATIVA</span></div><h2>NÃO ENTRAR AGORA<br /><span>mercado sem direção clara</span></h2><p id="waiting-reason">Os 4 ativos monitorados estão sem direção clara no momento. Entrar agora seria aposta, não estratégia.</p><div class="waiting-broker"><i data-lucide="timer"></i><span id="waiting-broker-time">Tempo na corretora: 5 min</span></div><div class="next-scan"><div><span class="overline">VOLTE A ANALISAR EM</span><strong id="waiting-countdown">00:00</strong><small id="waiting-next-time">próximo ciclo relevante às --:--</small></div><label class="sound-toggle"><input type="checkbox" id="sound-alert" /><span class="toggle-ui"></span><span>Avisar-me com um bipe</span></label></div></div><button class="new-waiting-scan ghost-button" id="new-scan-waiting">Nova análise <i data-lucide="refresh-cw"></i></button></div>
 
             <div class="safety-note"><i data-lucide="heart-handshake"></i><span><strong>Regra de ouro:</strong> quando o Radar diz para esperar, proteger seu dinheiro já é uma boa decisão.</span></div>
           </section>
@@ -72,7 +74,7 @@
             <footer class="legal-footer"><div><span class="brand-mark brand-mark--tiny"><i data-lucide="shield-check"></i></span><strong>tradeguard AI</strong></div><p>Ferramenta de apoio educacional e análise estatística. O mercado financeiro envolve riscos e nenhum sinal garante lucro. Use apenas em conta Demo/Paper Trading e nunca arrisque o que não pode perder.</p><span>© 2026 · Proteção antes da ação</span></footer>
           </section>
         </div>
-        <nav class="bottom-nav" aria-label="Navegação inferior"><button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Radar IA</span></button><button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Minha Banca</span></button><button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Guia &amp; Dicas</span></button></nav>
+        <nav class="bottom-nav" aria-label="Navegação inferior"><button class="nav-item is-active" data-tab="radar"><i data-lucide="scan-line"></i><span>Analisar</span></button><button class="nav-item" data-tab="bank"><i data-lucide="wallet-cards"></i><span>Banca</span></button><button class="nav-item" data-tab="guide"><i data-lucide="book-open"></i><span>Dicas</span></button></nav>
       </main>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"><i data-lucide="check-circle-2"></i><span id="toast-copy">Análise atualizada.</span></div>

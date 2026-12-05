@@ -1,40 +1,41 @@
-# TradeGuard AI — critérios da refatoração SaaS
+# TradeGuard AI — critérios da versão refinada
 
-## Navegação e design
+## Estética e organização
 
-- [ ] O app apresenta somente três áreas claras: Radar IA, Minha Banca e Guia & Dicas.
-- [ ] A navegação é lateral no desktop e um menu inferior fixo no mobile.
-- [ ] O visual usa Dark Navy `#0B0F19`, cartões `#111827`, bordas `#1F2937`, tipografia moderna e cores esmeralda, coral e âmbar para estados.
-- [ ] A primeira tela é limpa e compreensível para iniciantes, sem exigir configuração de indicadores ou leitura de gráfico.
-- [ ] O app mantém o aviso de uso em conta Demo/Paper Trading e não executa ordens reais.
+- [ ] O app mantém layout SaaS limpo, espaçado e responsivo, com fundo `#0D1117`, cartões `#161E2E` e bordas `#263043`.
+- [ ] Ciano `#38BDF8` destaca tempo da corretora, cronômetros e indicadores ativos.
+- [ ] Verde Esmeralda `#10B981` marca COMPRA e metas positivas.
+- [ ] Vermelho Coral `#F43F5E` marca VENDA e limites de proteção.
+- [ ] Âmbar `#FBBF24` marca “Aguardar” e mercado instável.
+- [ ] A tela principal mostra apenas o essencial; detalhes ficam em expansões.
+- [ ] A navegação mantém três abas: Analisar / Sinais, Banca & Limites e Dicas, lateral no desktop e inferior no mobile.
 
-## Radar IA
+## Tempo da corretora
 
-- [ ] O usuário escolhe 1 min, 2 min ou 5 min, com 5 min selecionado inicialmente.
-- [ ] O CTA principal exibe exatamente “ANALISAR MELHOR ENTRADA AGORA”.
-- [ ] Ao clicar, existe varredura visual de aproximadamente 2–3 segundos nos quatro ativos públicos: BTC/USDT, ETH/USDT, PAXG/USDT e EUR/USDT.
-- [ ] A varredura cruza EMA 9/21, RSI 14, Bandas de Bollinger e volume nos bastidores e escolhe o ativo com melhor confluência.
-- [ ] Confluência igual ou superior a 75% exibe ativo, nome, probabilidade técnica, direção COMPRA/VENDA, fechamento da vela, cronômetro, frase humana e gráfico simplificado opcional.
-- [ ] Sem confluência suficiente, o app exibe “MERCADO INSTÁVEL — NÃO OPERAR AGORA”, explica o motivo, informa o próximo ciclo e oferece alerta sonoro.
-- [ ] O horizonte de 2 minutos agrega candles públicos de 1 minuto para manter a unidade solicitada sem falsificar dados.
+- [ ] O seletor principal mostra claramente 1 min, 2 min e 5 min como tempo a configurar na corretora.
+- [ ] Um destaque “Tempo na Corretora” exibe o valor selecionado e uma explicação curta em uma linha.
+- [ ] O cartão de oportunidade também mostra o tempo da corretora junto do gráfico/expiração.
+- [ ] O aviso de “Não entrar agora” também exibe o tempo da corretora.
+- [ ] Trocar o horizonte atualiza todos os textos e invalida a análise anterior.
 
-## Minha Banca
+## Janela de preparação de 1 a 5 minutos
 
-- [ ] O usuário informa a banca e escolhe BRL ou USD.
-- [ ] O app mostra cartões grandes de entrada recomendada a 2%, stop loss diário a 4% e stop win a 6%.
-- [ ] Gain/Loss atualiza P&L e uma barra de saúde diária.
-- [ ] Ao atingir o stop loss diário, aparece bloqueio amigável recomendando descanso até amanhã.
-- [ ] Ao atingir o stop win, o app recomenda encerrar e impede novos registros na sessão.
+- [ ] Ao encontrar oportunidade, o app projeta a entrada exatamente 1, 2 ou 5 minutos à frente, conforme o horizonte.
+- [ ] Exibe “Janela de preparação: faltam MM:SS para o momento da entrada”.
+- [ ] Exibe o horário exato da ação: “Executar COMPRA/VENDA às HH:MM:SS”.
+- [ ] Mantém contagem regressiva ao vivo até o segundo.
+- [ ] O status muda para “Janela de preparação”, “Prepare-se: menos de 1 min”, “Atenção: faltam menos de 30s” e “HORA DE ENTRAR: COMPRAR/VENDER AGORA”.
+- [ ] Após a janela, mostra “Momento passou — nova análise”.
+- [ ] Sem oportunidade confiável, exibe “NÃO ENTRAR AGORA”, motivo simples e contagem para voltar a analisar.
 
-## Guia & Dicas
+## Banca e dicas
 
-- [ ] FAQ expansível explica o uso em três etapas: abrir conta Demo, analisar aqui e executar somente no simulador no horário indicado.
-- [ ] O guia contém cinco regras de ouro: risco, emoção, notícias, não dobrar para recuperar perdas e não fazer preço médio em perda.
-- [ ] O rodapé inclui disclaimer profissional sobre apoio educacional, análise estatística e riscos do mercado.
+- [ ] A aba Banca & Limites mantém cálculo de 2% por entrada, 4% de stop loss diário e 6% de stop win.
+- [ ] Gain/Loss atualiza a saúde da banca e respeita os limites.
+- [ ] A aba Dicas mantém FAQ expansível, cinco regras de ouro e disclaimer.
 
 ## Operação
 
-- [ ] O projeto continua estático, responsivo e pronto para publicação.
-- [ ] `/manus-routes.json` responde na raiz.
-- [ ] JavaScript, build `dist/`, preview HTTP e endpoint público da Binance são validados.
+- [ ] O projeto continua estático e pronto para publicação.
+- [ ] JavaScript, IDs do HTML, build `dist/`, preview HTTP e manifesto de rotas são validados.
 - [ ] A alteração é salva no repositório canônico em checkpoint.
