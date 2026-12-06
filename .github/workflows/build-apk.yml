@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -43,10 +43,26 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Disponibilizar APK para download
+      - name: Disponibilizar APK como artifact
         uses: actions/upload-artifact@v4
         with:
           name: tradeguard-ai-apk-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publicar APK na release latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: TradeGuard AI — APK mais recente
+          body: |
+            APK de teste do TradeGuard AI compilado automaticamente a partir da branch `main`.
+
+            Use somente em conta Demo/Paper Trading. O aplicativo não envia ordens reais.
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          prerelease: false
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk

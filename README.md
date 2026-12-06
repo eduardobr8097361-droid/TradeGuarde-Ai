@@ -10,24 +10,23 @@ App responsivo de análise educacional e proteção de banca para contas Demo/Pa
 - `package.json` e `package-lock.json`: build e versões do Capacitor.
 - `capacitor.config.ts`: configuração do app Android.
 - `android/`: somente o projeto nativo Android necessário para o Capacitor.
-- `.github/workflows/build-apk.yml`: único workflow de compilação do APK.
+- `.github/workflows/build-apk.yml`: único workflow de compilação e publicação do APK.
 
 A pasta `dist/` não é versionada: o workflow a cria automaticamente. `node_modules/`, Gradle e APKs gerados também não entram no Git.
 
-## Publicar como site no GitHub Pages
+## GitHub conectado pelo Manus
 
-Envie os arquivos da raiz para o repositório, mantendo a pasta `android/` e `.github/workflows/`. Em **Settings → Pages**, escolha **Deploy from a branch**, branch `main` e pasta `/ (root)`.
+A integração oficial do GitHub está conectada à conta `eduardobr8097361-droid`, no repositório [TradeGuarde-Ai](https://github.com/eduardobr8097361-droid/TradeGuarde-Ai). No Manus, ela fica em **Configurações → Conectores → GitHub**. Pushes na branch `main` sincronizam o projeto e iniciam o workflow.
 
-## Gerar e baixar o APK pelo celular
+## APK e link direto
 
-1. Abra o repositório no GitHub e toque em **Actions**.
-2. Selecione **Gerar APK Android**.
-3. Toque em **Run workflow**, confirme `main` e toque novamente em **Run workflow**.
-4. Aguarde a execução ficar verde.
-5. Abra a execução concluída e, em **Artifacts**, toque em `tradeguard-ai-apk-debug`.
-6. Extraia o ZIP e instale `app-debug.apk` no Android.
+O workflow compila `app-debug.apk`, mantém uma cópia temporária em **Actions → Artifacts** e atualiza a release estável `latest`. O link direto usado pelo site é:
 
-Cada push em `main` também inicia o workflow. O APK é de debug e serve para testes.
+`https://github.com/eduardobr8097361-droid/TradeGuarde-Ai/releases/latest/download/app-debug.apk`
+
+Para gerar manualmente: abra **Actions → Gerar APK Android → Run workflow**, escolha `main` e aguarde a execução ficar verde. Depois, abra **Releases → latest** para baixar o APK diretamente ou use o botão **Baixar App (APK)** no site. Como é um APK de debug, o Android pode pedir autorização para instalar apps dessa fonte.
+
+Para testar o botão no site, publique a branch `main` no GitHub Pages em **Settings → Pages → Deploy from a branch → main / (root)**, abra a URL do Pages e toque em **Baixar App (APK)**. O botão deve abrir o arquivo da release mais recente; se a release ainda não existir, execute o workflow uma vez.
 
 ## Build local
 
