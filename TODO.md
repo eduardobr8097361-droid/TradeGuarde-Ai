@@ -39,3 +39,16 @@
 - [ ] O projeto continua estático e pronto para publicação.
 - [ ] JavaScript, IDs do HTML, build `dist/`, preview HTTP e manifesto de rotas são validados.
 - [ ] A alteração é salva no repositório canônico em checkpoint.
+
+## Cópia rápida e sincronização com a corretora
+
+- [ ] O card de sinal exibe botões individuais “Copiar” junto da Entrada de referência, Stop Loss e Alvo 1:2, com feedback visual “Copiado!”.
+- [ ] Cada botão envia para a área de transferência somente o número puro do preço, com ponto decimal padrão e sem moeda ou texto extra.
+- [ ] O card exibe uma contagem regressiva visual de entrada configurável por padrão em 15 segundos e destaca “ENTRAR AGORA” ao chegar a zero.
+- [ ] Durante a operação, o card exibe duração estimada, horário “Encerrar até” e uma contagem regressiva final de parada/saída de 15 segundos.
+- [ ] Ao chegar ao limite de saída, exibe “PARAR OPERAÇÃO AGORA — feche no app de trading!”, tenta emitir alerta sonoro curto e vibração no celular.
+
+## APK Android via GitHub Actions
+
+- [ ] O projeto inclui configuração Capacitor, manifesto Android e permissões de internet e vibração.
+- [ ] O workflow `.github/workflows/build-apk.yml` executa em push na `main` ou manualmente e publica `app-debug.apk` nos Artifacts.

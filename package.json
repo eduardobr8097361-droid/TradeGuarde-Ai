@@ -1,0 +1,18 @@
+{
+  "name": "tradeguard-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TradeGuard AI — análise educacional para Demo/Paper Trading",
+  "scripts": {
+    "build": "rm -rf dist && mkdir -p dist/public && cp index.html styles.css app.js manus-routes.json app.config.ts dist/ && cp public/manus-routes.json dist/public/manus-routes.json",
+    "cap:sync": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/android": "7.4.3",
+    "@capacitor/cli": "7.4.3",
+    "typescript": "^5.8.3"
+  }
+}
