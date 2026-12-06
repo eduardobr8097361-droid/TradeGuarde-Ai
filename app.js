@@ -1,3 +1,10 @@
+const isNativeApp = Boolean(
+  window.Capacitor?.isNativePlatform?.() ||
+  window.Capacitor?.getPlatform?.() && window.Capacitor.getPlatform() !== "web" ||
+  /Capacitor/i.test(navigator.userAgent),
+);
+if (isNativeApp) document.documentElement.classList.add("is-native-app");
+
 const REST = "https://api.binance.com/api/v3";
 const STORAGE_KEY = "tradeguard-ai-saas-v2";
 const assets = {
