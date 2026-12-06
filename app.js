@@ -22,6 +22,7 @@ state.currency = state.currency === "USD" ? "USD" : "BRL";
 state.bankroll = Number.isFinite(Number(state.bankroll)) ? Math.max(0, Number(state.bankroll)) : 500;
 state.dailyPnl = Number.isFinite(Number(state.dailyPnl)) ? Number(state.dailyPnl) : 0;
 state.tradeCount = Number.isFinite(Number(state.tradeCount)) ? Math.max(0, Number(state.tradeCount)) : 0;
+state.tradeHistory = Array.isArray(state.tradeHistory) ? state.tradeHistory.filter((item) => item && (item.kind === "gain" || item.kind === "loss")).slice(0, 50) : [];
 let activeTab = "radar";
 let scanTimer;
 let countdownTimer;
@@ -33,6 +34,7 @@ const SYNC_WINDOW_SECONDS = 15;
 const ENTRY_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
 const EXIT_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
 let lastStopAlertTarget = null;
+let currentOutcomeRecorded = false;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -114,7 +116,7 @@ function humanSummary(result) { if (result.type === "buy") return "O preço acab
 function scoreResult(result) { return result.type === "neutral" ? 48 : result.confidence; }
 
 async function scanMarkets() {
-  clearInterval(scanTimer); clearInterval(countdownTimer); selectedResult = null; hide("#ready-card"); hide("#opportunity-card"); hide("#waiting-card"); show("#scan-state"); $("#scan-button").disabled = true;
+  clearInterval(scanTimer); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#ready-card"); hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#scan-state"); $("#scan-button").disabled = true;
   const started = Date.now(); let progress = 0; const messages = ["Lendo os 4 ativos de maior liquidez…", "Cruzando força e tendência…", "Comparando zonas de entrada…", "Protegendo a decisão contra ruído…"];
   scanTimer = setInterval(() => { progress = Math.min(96, progress + 2); $("#scan-progress").style.width = `${progress}%`; setText("#scan-percent", `${progress}%`); setText("#scan-message", messages[Math.min(messages.length - 1, Math.floor(progress / 26))]); }, 50);
   try {
@@ -188,6 +190,7 @@ function startCountdown() {
       $("#stop-alert-banner").hidden = !operationExpired;
       const lead = Math.max(result.leadMs || 1, 1); $("#prep-progress").style.width = `${operationStarted ? 100 : clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
       if (remaining <= 0 && lastBeepTarget !== result.entryAt) { if (remaining > -1500) triggerAlert(); lastBeepTarget = result.entryAt; }
+      updateTradeOutcomePrompt(operationExpired);
       if (operationExpired && lastStopAlertTarget !== result.operationEndAt) { triggerAlert(); lastStopAlertTarget = result.operationEndAt; }
     }
     if (!$("#waiting-card").hidden) {
@@ -204,6 +207,7 @@ function renderScanResult() {
   if (!result || result.confidence < 75 || result.type === "neutral") {
     show("#waiting-card");
     hide("#opportunity-card");
+    hide("#trade-outcome-card");
     setText("#waiting-reason", "Os 4 ativos monitorados estão sem direção clara o bastante neste momento. Entrar agora seria aposta, não estratégia.");
     startCountdown();
     return;
@@ -213,9 +217,11 @@ function renderScanResult() {
   result.operationEndAt = result.entryAt + horizonMs();
   result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS;
   result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
-  lastBeepTarget = null; lastStopAlertTarget = null;
+  lastBeepTarget = null; lastStopAlertTarget = null; currentOutcomeRecorded = false;
   hide("#waiting-card");
   show("#opportunity-card");
+  show("#trade-outcome-card");
+  updateTradeOutcomePrompt(false);
   const asset = assets[result.symbol];
   setText("#opportunity-asset", asset.label);
   setText("#opportunity-name", asset.name);
@@ -235,21 +241,46 @@ function drawMiniChart() { const canvas = $("#mini-chart"); if (!canvas || !scan
 function beep() { try { audioContext ||= new AudioContext(); const oscillator = audioContext.createOscillator(); const gain = audioContext.createGain(); oscillator.frequency.value = 740; gain.gain.value = .06; oscillator.connect(gain); gain.connect(audioContext.destination); oscillator.start(); oscillator.stop(audioContext.currentTime + .12); } catch { /* audio is optional */ } }
 
 function bankLock() { const limit = state.bankroll * .04; const target = state.bankroll * .06; if (limit > 0 && state.dailyPnl <= -limit) return { title: "Você chegou ao limite de hoje.", copy: "Feche a corretora, respire e volte amanhã. Parar no limite é parte da estratégia." }; if (target > 0 && state.dailyPnl >= target) return { title: "Meta de hoje alcançada.", copy: "Você protegeu o lucro. Encerre a sessão e volte amanhã com a mesma disciplina." }; return null; }
-function updateBank() { const bankroll = state.bankroll; const entry = bankroll * .02; const limit = bankroll * .04; const target = bankroll * .06; setText("#entry-limit", money(entry)); setText("#daily-limit", money(limit)); setText("#stop-win", `+${money(target)}`); setText("#daily-pnl", money(state.dailyPnl)); setText("#daily-pnl-copy", state.tradeCount ? `${state.tradeCount} resultado${state.tradeCount > 1 ? "s" : ""} registrado${state.tradeCount > 1 ? "s" : ""}` : "Nenhum resultado registrado ainda"); setText("#bank-currency-prefix", state.currency === "USD" ? "$" : "R$"); setText("#result-currency-prefix", state.currency === "USD" ? "$" : "R$"); $("#currency-input").value = state.currency; $("#bankroll-input").value = state.bankroll; $("#result-amount").value = Number($("#result-amount").value) || entry; setText("#health-middle", `${money(0)} de perda`); setText("#health-end", `limite: ${money(limit)}`); const used = state.dailyPnl < 0 ? clamp(Math.abs(state.dailyPnl) / (limit || 1) * 100, 0, 100) : 0; const gained = state.dailyPnl > 0 ? clamp(state.dailyPnl / (target || 1) * 100, 0, 100) : 0; const fill = $("#health-fill"); fill.style.width = `${Math.max(used, gained)}%`; fill.classList.toggle("is-loss", state.dailyPnl < 0); const lock = bankLock(); setText("#health-status", lock ? state.dailyPnl < 0 ? "BLOQUEADA" : "META BATIDA" : "PROTEGIDA"); $("#health-status").classList.toggle("is-locked", Boolean(lock)); if (lock) { show("#bank-lock"); setText("#bank-lock-title", lock.title); setText("#bank-lock-copy", lock.copy); } else hide("#bank-lock"); }
-function registerResult(kind) { const lock = bankLock(); if (lock) { showToast(lock.title, "error"); return; } const value = Number($("#result-amount").value); if (!Number.isFinite(value) || value <= 0) { showToast("Informe um valor válido.", "error"); return; } const projected = state.dailyPnl + (kind === "gain" ? value : -value); const limit = state.bankroll * .04; const target = state.bankroll * .06; if (kind === "loss" && projected < -limit) { showToast(`Esse Loss passa do limite de ${money(limit)}.`, "error"); return; } if (kind === "gain" && projected > target) { showToast(`Esse Gain passa da meta de ${money(target)}.`, "error"); return; } state.dailyPnl = projected; state.tradeCount += 1; saveState(); updateBank(); showToast(kind === "gain" ? `Gain de ${money(value)} registrado.` : `Loss de ${money(value)} registrado.`, kind === "gain" ? "success" : "error"); }
+function updateBank() {
+  const bankroll = state.bankroll; const entry = bankroll * .02; const limit = bankroll * .04; const target = bankroll * .06;
+  setText("#entry-limit", money(entry)); setText("#daily-limit", money(limit)); setText("#stop-win", `+${money(target)}`); setText("#daily-pnl", money(state.dailyPnl));
+  setText("#daily-pnl-copy", state.tradeCount ? `${state.tradeCount} resultado${state.tradeCount > 1 ? "s" : ""} registrado${state.tradeCount > 1 ? "s" : ""}` : "Nenhum resultado registrado ainda");
+  setText("#bank-currency-prefix", state.currency === "USD" ? "$" : "R$"); setText("#result-currency-prefix", state.currency === "USD" ? "$" : "R$"); setText("#trade-result-currency-prefix", state.currency === "USD" ? "$" : "R$");
+  $("#currency-input").value = state.currency; $("#bankroll-input").value = state.bankroll; $("#result-amount").value = Number($("#result-amount").value) || entry; $("#trade-result-amount").value = Number($("#trade-result-amount").value) || entry;
+  setText("#health-middle", `${money(0)} de perda`); setText("#health-end", `limite: ${money(limit)}`);
+  const used = state.dailyPnl < 0 ? clamp(Math.abs(state.dailyPnl) / (limit || 1) * 100, 0, 100) : 0; const gained = state.dailyPnl > 0 ? clamp(state.dailyPnl / (target || 1) * 100, 0, 100) : 0; const fill = $("#health-fill"); fill.style.width = `${Math.max(used, gained)}%`; fill.classList.toggle("is-loss", state.dailyPnl < 0);
+  const lock = bankLock(); setText("#health-status", lock ? state.dailyPnl < 0 ? "BLOQUEADA" : "META BATIDA" : "PROTEGIDA"); $("#health-status").classList.toggle("is-locked", Boolean(lock)); if (lock) { show("#bank-lock"); setText("#bank-lock-title", lock.title); setText("#bank-lock-copy", lock.copy); } else hide("#bank-lock");
+  renderOutcomeSummary();
+}
+function updateTradeOutcomePrompt(operationExpired = false) { const help = $("#trade-outcome-help"); if (!help) return; if (currentOutcomeRecorded) { help.textContent = "Resultado salvo. Você pode continuar acompanhando o histórico na aba Banca."; return; } help.textContent = operationExpired ? "O tempo terminou. Marque o resultado do sinal e, se quiser, informe o valor exato." : "Quando encerrar no simulador, marque o resultado para atualizar seus indicadores."; }
+function renderOutcomeSummary() {
+  const history = Array.isArray(state.tradeHistory) ? state.tradeHistory : []; const gains = history.filter((item) => item.kind === "gain").length; const losses = history.filter((item) => item.kind === "loss").length; const total = gains + losses;
+  setText("#outcome-gains", gains); setText("#outcome-losses", losses); setText("#outcome-rate", `${total ? Math.round(gains / total * 100) : 0}%`); setText("#outcome-pnl", money(state.dailyPnl)); setText("#outcome-history-count", `${total} registro${total === 1 ? "" : "s"}`);
+  const list = $("#outcome-history"); if (!list) return; list.replaceChildren();
+  if (!history.length) { const empty = document.createElement("li"); empty.className = "outcome-history-empty"; empty.textContent = "Nenhuma operação marcada ainda."; list.append(empty); return; }
+  history.slice(0, 8).forEach((item) => { const row = document.createElement("li"); row.className = `outcome-history-item outcome-history-item--${item.kind}`; const label = document.createElement("strong"); label.textContent = item.kind === "gain" ? "ACERTOU" : "ERROU"; const detail = document.createElement("span"); detail.textContent = `${item.symbol || "Sinal"}${item.type ? ` · ${item.type === "buy" ? "Compra" : "Venda"}` : ""}`; const amount = document.createElement("b"); amount.textContent = `${item.kind === "gain" ? "+" : "−"}${money(Math.abs(item.amount))}`; const date = document.createElement("small"); date.textContent = new Date(item.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); row.append(label, detail, amount, date); list.append(row); });
+}
+function registerResult(kind, inputSelector = "#result-amount", fromSignal = false) {
+  if (fromSignal && currentOutcomeRecorded) { showToast("Este sinal já foi registrado.", "error"); return; }
+  const lock = bankLock(); if (lock) { showToast(lock.title, "error"); return; } const value = Number($(inputSelector)?.value); if (!Number.isFinite(value) || value <= 0) { showToast("Informe um valor válido.", "error"); return; }
+  const projected = state.dailyPnl + (kind === "gain" ? value : -value); const limit = state.bankroll * .04; const target = state.bankroll * .06; if (kind === "loss" && projected < -limit) { showToast(`Esse Loss passa do limite de ${money(limit)}.`, "error"); return; } if (kind === "gain" && projected > target) { showToast(`Esse Gain passa da meta de ${money(target)}.`, "error"); return; }
+  state.dailyPnl = projected; state.tradeCount += 1; state.tradeHistory.unshift({ kind, amount: value, symbol: fromSignal ? assets[selectedResult?.symbol]?.label : "Registro manual", type: fromSignal ? selectedResult?.type : null, createdAt: Date.now() }); state.tradeHistory = state.tradeHistory.slice(0, 50); if (fromSignal) currentOutcomeRecorded = true; saveState(); updateBank(); if (fromSignal) renderTradeOutcomePanel(); showToast(kind === "gain" ? `Acerto de ${money(value)} registrado.` : `Erro de ${money(value)} registrado.`, kind === "gain" ? "success" : "error");
+}
+function renderTradeOutcomePanel() { const gain = $("#trade-gain"); const loss = $("#trade-loss"); const input = $("#trade-result-amount"); if (!gain || !loss) return; gain.disabled = currentOutcomeRecorded; loss.disabled = currentOutcomeRecorded; if (input) input.disabled = currentOutcomeRecorded; setText("#trade-outcome-status", currentOutcomeRecorded ? "RESULTADO REGISTRADO" : "Ainda não registrado"); updateTradeOutcomePrompt(Boolean(selectedResult?.operationEndAt && Date.now() >= selectedResult.operationEndAt)); }
+function clearOutcomeHistory() { if (!state.tradeHistory.length) { showToast("O histórico já está vazio.", "error"); return; } state.tradeHistory = []; state.dailyPnl = 0; state.tradeCount = 0; saveState(); updateBank(); showToast("Histórico de testes zerado."); }
 
 function setTab(tab) { activeTab = tab; $$("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== tab; panel.classList.toggle("is-active", panel.dataset.panel === tab); }); $$('[data-tab]').forEach((button) => button.classList.toggle("is-active", button.dataset.tab === tab)); window.scrollTo({ top: 0, behavior: "smooth" }); }
 function showToast(message, tone = "success") { const toast = $("#toast"); setText("#toast-copy", message); toast.classList.toggle("is-error", tone === "error"); toast.classList.add("is-visible"); clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 3400); }
 function bindEvents() {
   $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
-  $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; hide("#opportunity-card"); hide("#waiting-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
+  $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
   $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
   $$(".copy-button").forEach((button) => button.addEventListener("click", () => copyPrice(button.dataset.copyKey, button)));
   $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
-  $("#register-gain").addEventListener("click", () => registerResult("gain")); $("#register-loss").addEventListener("click", () => registerResult("loss"));
+  $("#register-gain").addEventListener("click", () => registerResult("gain")); $("#register-loss").addEventListener("click", () => registerResult("loss")); $("#trade-gain").addEventListener("click", () => registerResult("gain", "#trade-result-amount", true)); $("#trade-loss").addEventListener("click", () => registerResult("loss", "#trade-result-amount", true)); $("#clear-outcome-history").addEventListener("click", clearOutcomeHistory);
   $("#bankroll-input").addEventListener("change", (event) => { const value = Number(event.target.value); state.bankroll = Number.isFinite(value) ? Math.max(0, value) : 0; saveState(); updateBank(); showToast("Sua banca foi atualizada."); });
   $("#currency-input").addEventListener("change", (event) => { state.currency = event.target.value === "USD" ? "USD" : "BRL"; saveState(); updateBank(); showToast("Moeda atualizada."); });
   $$(".faq-toggle").forEach((button) => button.addEventListener("click", () => { const item = button.closest(".faq-item"); const open = item.classList.toggle("is-open"); button.setAttribute("aria-expanded", String(open)); }));
 }
-function init() { state.dayKey = getDayKey(); saveState(); setText("#topbar-date", new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "").toUpperCase()); updateHorizonUI(); updateBank(); bindEvents(); window.lucide?.createIcons(); }
+function init() { state.dayKey = getDayKey(); saveState(); setText("#topbar-date", new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(".", "").toUpperCase()); updateHorizonUI(); updateBank(); renderTradeOutcomePanel(); bindEvents(); window.lucide?.createIcons(); }
 init();

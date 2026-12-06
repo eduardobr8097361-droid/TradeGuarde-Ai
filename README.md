@@ -37,3 +37,7 @@ cd android && ./gradlew assembleDebug
 ```
 
 > O TradeGuard AI não envia ordens reais. Use somente contas Demo/Paper Trading.
+
+## Indicadores de acertos e erros
+
+Após uma análise com oportunidade, o card **Resultado do sinal** aparece abaixo da operação. Marque **Acertou** ou **Errou** e, opcionalmente, informe o valor do resultado. Na aba **Banca**, o painel **Acertos vs. erros** mostra acertos, erros, taxa de acerto, PnL acumulado e as últimas operações. Os dados ficam no `localStorage` do navegador/app; **Zerar histórico** limpa os registros e o saldo acumulado.
