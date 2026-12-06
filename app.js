@@ -14,10 +14,11 @@ const assets = {
   EURUSDT: { label: "EUR/USDT", name: "Euro / dólar", icon: "€", seed: 7.1, decimals: 4 },
 };
 function getDayKey() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
-const defaultState = { horizon: "5m", bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
+const defaultState = { horizon: "5m", minConfidence: 88, bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
 const state = { ...defaultState, ...(readState() || {}) };
 if (state.dayKey !== getDayKey()) { state.dailyPnl = 0; state.tradeCount = 0; state.dayKey = getDayKey(); }
 state.horizon = ["1m", "2m", "5m"].includes(state.horizon) ? state.horizon : "5m";
+state.minConfidence = [88, 90, 92].includes(Number(state.minConfidence)) ? Number(state.minConfidence) : 88;
 state.currency = state.currency === "USD" ? "USD" : "BRL";
 state.bankroll = Number.isFinite(Number(state.bankroll)) ? Math.max(0, Number(state.bankroll)) : 500;
 state.dailyPnl = Number.isFinite(Number(state.dailyPnl)) ? Number(state.dailyPnl) : 0;
@@ -129,7 +130,7 @@ function recordAutomaticOutcome(result, exitPrice) {
   const entryPrice = Number(result.entryPrice || result.entry); const change = exitPrice - entryPrice; const changePct = entryPrice ? change / entryPrice * 100 : 0; const epsilon = Math.max(entryPrice * 0.00001, 0.00000001);
   const kind = Math.abs(change) <= epsilon ? "neutral" : result.type === "sell" ? change < 0 ? "gain" : "loss" : change > 0 ? "gain" : "loss";
   const positionSize = state.bankroll * .02; const signedPnl = kind === "neutral" ? 0 : positionSize * (changePct / 100) * (result.type === "sell" ? -1 : 1);
-  state.dailyPnl += signedPnl; state.tradeCount += 1; state.tradeHistory.unshift({ kind, amount: Math.abs(signedPnl), estimatedPnl: signedPnl, symbol: assets[result.symbol]?.label, market: result.symbol, type: result.type, entryPrice, exitPrice, priceChange: change, priceChangePct: changePct, createdAt: Date.now(), automatic: true }); state.tradeHistory = state.tradeHistory.slice(0, 50); saveState(); updateBank(); showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl);
+  state.dailyPnl += signedPnl; state.tradeCount += 1; state.tradeHistory.unshift({ kind, amount: Math.abs(signedPnl), estimatedPnl: signedPnl, confidence: result.confidence, confidenceCriteria: result.confidenceCriteria, symbol: assets[result.symbol]?.label, market: result.symbol, type: result.type, entryPrice, exitPrice, priceChange: change, priceChangePct: changePct, createdAt: Date.now(), automatic: true }); state.tradeHistory = state.tradeHistory.slice(0, 50); saveState(); updateBank(); showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl);
 }
 async function evaluateOperationAtClose(result) {
   if (result.evaluationPromise) return result.evaluationPromise;
@@ -150,7 +151,7 @@ function average(values) { return values.length ? values.reduce((sum, value) => 
 function analyze(symbol, candles) {
   const closes = candles.map((candle) => candle.close); const volumes = candles.map((candle) => candle.volume); const index = candles.length - 1; const previous = candles[index - 1]; const last = candles[index]; const fast = ema(closes, 9); const slow = ema(closes, 21); const rsiValues = rsi(closes); const bands = bollinger(closes); const atrValues = atr(candles); const latestRsi = rsiValues[index] || 50; const middle = bands.middle[index] || last.close; const upper = bands.upper[index] || last.close; const lower = bands.lower[index] || last.close; const volumeRatio = average(volumes.slice(-21, -1)) ? last.volume / average(volumes.slice(-21, -1)) : 1; const trendUp = fast[index] > slow[index]; const trendDown = fast[index] < slow[index]; const nearLow = last.close <= middle * 1.008 && last.close >= lower * .985; const nearHigh = last.close >= middle * .992 && last.close <= upper * 1.02; const bullish = last.close >= last.open || last.close > previous.close; const bearish = last.close <= last.open || last.close < previous.close; const buyChecks = [trendUp, latestRsi >= 40 && latestRsi <= 65, nearLow, volumeRatio > 1.04 && bullish]; const sellChecks = [trendDown, latestRsi >= 35 && latestRsi <= 60, nearHigh && bearish, volumeRatio > 1.04 && bearish]; const buyScore = buyChecks.filter(Boolean).length; const sellScore = sellChecks.filter(Boolean).length; const type = buyScore >= sellScore && buyScore >= 3 ? "buy" : sellScore >= 3 ? "sell" : "neutral"; const rawScore = type === "buy" ? buyScore : type === "sell" ? sellScore : Math.max(buyScore, sellScore); const confidence = type === "neutral" ? 50 + rawScore * 5 : 60 + rawScore * 8;
   const range = atrValues[index] || last.close * .006; const recent = candles.slice(-20); const recentLow = Math.min(...recent.map((candle) => candle.low)); const recentHigh = Math.max(...recent.map((candle) => candle.high)); const entry = last.close; let stop = type === "sell" ? entry + range * 1.2 : entry - range * 1.2; if (type === "buy") stop = Math.min(stop, recentLow - range * .08); if (type === "sell") stop = Math.max(stop, recentHigh + range * .08); const risk = Math.max(Math.abs(entry - stop), entry * .002); stop = type === "sell" ? entry + risk : entry - risk; const target = type === "sell" ? entry - risk * 2 : entry + risk * 2;
-  return { symbol, candles, type, confidence: clamp(confidence, 45, 92), entry, stop, target, latestRsi, volumeRatio, trendUp, buyScore, sellScore, time: Date.now(), live: true };
+  return { symbol, candles, type, confidence: clamp(confidence, 45, 92), confidenceCriteria: rawScore, confidenceCriteriaTotal: 4, entry, stop, target, latestRsi, volumeRatio, trendUp, buyScore, sellScore, time: Date.now(), live: true };
 }
 function humanSummary(result) { if (result.type === "buy") return "O preço acabou de ganhar força compradora após tocar uma zona segura de suporte."; if (result.type === "sell") return "O preço mostrou pressão vendedora após rejeitar uma região importante de resistência."; return "Os quatro mercados estão sem uma direção clara o bastante para justificar uma entrada."; }
 function scoreResult(result) { return result.type === "neutral" ? 48 : result.confidence; }
@@ -171,6 +172,7 @@ function nextCandleDate() { const ms = horizonMs(); return new Date(Math.ceil(Da
 function entryTargetDate() { return new Date(Date.now() + horizonMs()); }
 function formatCountdown(target) { const seconds = Math.max(0, Math.ceil((target.getTime() - Date.now()) / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; }
 function updateHorizonUI() {
+  const confidenceSelect = $("#min-confidence"); if (confidenceSelect) confidenceSelect.value = String(state.minConfidence);
   const label = `${Number.parseInt(state.horizon, 10)} min`;
   $$('[data-horizon]').forEach((button) => button.classList.toggle("is-active", button.dataset.horizon === state.horizon));
   setText("#broker-time-value", label);
@@ -246,11 +248,15 @@ function startCountdown() {
 function renderScanResult() {
   const result = selectedResult;
   updateHorizonUI();
-  if (!result || result.confidence < 75 || result.type === "neutral") {
+  if (!result || result.type === "neutral" || result.confidence < state.minConfidence) {
     show("#waiting-card");
     hide("#opportunity-card");
     hide("#trade-outcome-card");
-    setText("#waiting-reason", "Os 4 ativos monitorados estão sem direção clara o bastante neste momento. Entrar agora seria aposta, não estratégia.");
+    setText("#waiting-title-main", "AGUARDANDO SINAL FORTE");
+    setText("#waiting-title-sub", `abaixo de ${state.minConfidence}%`);
+    setText("#waiting-reason", result && result.type !== "neutral" ? `A melhor leitura atual é ${result.confidence}%, abaixo do corte mínimo de ${state.minConfidence}%. Nenhuma entrada será disparada.` : `Nenhum ativo atingiu o corte mínimo de ${state.minConfidence}%. Entrar agora seria apostar em um sinal fraco.`);
+    setText("#waiting-confidence", result && Number.isFinite(result.confidence) ? `${result.confidence}%` : "--");
+    setText("#waiting-threshold", `corte mínimo: ${state.minConfidence}%`);
     startCountdown();
     return;
   }
@@ -268,7 +274,8 @@ function renderScanResult() {
   const asset = assets[result.symbol];
   setText("#opportunity-asset", asset.label);
   setText("#opportunity-name", asset.name);
-  setText("#opportunity-confidence", `Probabilidade técnica: ${result.confidence}%`);
+  setText("#opportunity-confidence", `Confiança técnica: ${result.confidence}%`);
+  setText("#confidence-composition", `${result.confidenceCriteria}/${result.confidenceCriteriaTotal} critérios: tendência, RSI, zona técnica e volume`);
   setText("#opportunity-icon", asset.icon);
   setText("#direction-label", result.type === "buy" ? "COMPRAR" : "VENDER");
   setText("#direction-sub", result.type === "buy" ? "ALTA CONFIRMADA" : "BAIXA CONFIRMADA");
@@ -302,7 +309,7 @@ function renderOutcomeSummary() {
   setText("#outcome-gains", gains); setText("#outcome-losses", losses); setText("#outcome-rate", `${total ? Math.round(gains / total * 100) : 0}%`); setText("#outcome-pnl", money(state.dailyPnl)); setText("#outcome-history-count", `${history.length} registro${history.length === 1 ? "" : "s"}`);
   const list = $("#outcome-history"); if (!list) return; list.replaceChildren();
   if (!history.length) { const empty = document.createElement("li"); empty.className = "outcome-history-empty"; empty.textContent = "Nenhuma operação marcada ainda."; list.append(empty); return; }
-  history.slice(0, 8).forEach((item) => { const row = document.createElement("li"); row.className = `outcome-history-item outcome-history-item--${item.kind}`; const label = document.createElement("strong"); label.textContent = item.kind === "gain" ? "SUCESSO" : item.kind === "loss" ? "PERDA" : "NEUTRO"; const detail = document.createElement("span"); detail.textContent = `${item.symbol || "Sinal"}${item.type ? ` · ${item.type === "buy" ? "Compra" : "Venda"}` : ""}${Number.isFinite(item.entryPrice) && Number.isFinite(item.exitPrice) ? ` · ${price(item.entryPrice, item.market || undefined)} → ${price(item.exitPrice, item.market || undefined)}` : ""}`; const amount = document.createElement("b"); amount.textContent = `${item.kind === "gain" ? "+" : item.kind === "loss" ? "−" : ""}${money(Math.abs(item.amount))}`; const date = document.createElement("small"); date.textContent = new Date(item.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); row.append(label, detail, amount, date); list.append(row); });
+  history.slice(0, 8).forEach((item) => { const row = document.createElement("li"); row.className = `outcome-history-item outcome-history-item--${item.kind}`; const label = document.createElement("strong"); label.textContent = item.kind === "gain" ? "SUCESSO" : item.kind === "loss" ? "PERDA" : "NEUTRO"; const detail = document.createElement("span"); detail.textContent = `${item.symbol || "Sinal"}${item.type ? ` · ${item.type === "buy" ? "Compra" : "Venda"}` : ""}${Number.isFinite(item.confidence) ? ` · Confiança ${item.confidence}%` : ""}${Number.isFinite(item.entryPrice) && Number.isFinite(item.exitPrice) ? ` · ${price(item.entryPrice, item.market || undefined)} → ${price(item.exitPrice, item.market || undefined)}` : ""}`; const amount = document.createElement("b"); amount.textContent = `${item.kind === "gain" ? "+" : item.kind === "loss" ? "−" : ""}${money(Math.abs(item.amount))}`; const date = document.createElement("small"); date.textContent = new Date(item.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); row.append(label, detail, amount, date); list.append(row); });
 }
 function registerResult(kind, inputSelector = "#result-amount", fromSignal = false) {
   if (fromSignal && currentOutcomeRecorded) { showToast("Este sinal já foi registrado.", "error"); return; }
@@ -318,6 +325,7 @@ function showToast(message, tone = "success") { const toast = $("#toast"); setTe
 function bindEvents() {
   $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
   $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
+  $("#min-confidence").addEventListener("change", (event) => { state.minConfidence = [88, 90, 92].includes(Number(event.target.value)) ? Number(event.target.value) : 88; saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Corte mínimo atualizado para ${state.minConfidence}%. Faça uma nova análise.`); });
   $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
   $$(".copy-button").forEach((button) => button.addEventListener("click", () => copyPrice(button.dataset.copyKey, button)));
   $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
