@@ -40,4 +40,4 @@ cd android && ./gradlew assembleDebug
 
 ## Indicadores de acertos e erros
 
-Após uma análise com oportunidade, o card **Resultado do sinal** aparece abaixo da operação. Marque **Acertou** ou **Errou** e, opcionalmente, informe o valor do resultado. Na aba **Banca**, o painel **Acertos vs. erros** mostra acertos, erros, taxa de acerto, PnL acumulado e as últimas operações. Os dados ficam no `localStorage` do navegador/app; **Zerar histórico** limpa os registros e o saldo acumulado.
+Após uma análise com oportunidade, o app captura o preço atual quando a entrada começa e consulta o ticker da Binance novamente quando a contagem de parada termina. Ele compara automaticamente COMPRA/VENDA, calcula a variação percentual e estima o PnL usando 2% da banca. Na aba **Banca**, o painel **Acertos vs. erros** mostra sucessos, perdas, neutros, taxa de acerto, PnL acumulado e as últimas operações com entrada/saída. Se a Binance estiver indisponível no encerramento, informe o preço no campo de fallback e toque em **Avaliar**. Os dados ficam no `localStorage` do navegador/app; **Zerar histórico** limpa os registros e o saldo acumulado.
