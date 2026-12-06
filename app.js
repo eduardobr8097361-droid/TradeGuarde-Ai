@@ -22,6 +22,10 @@ let scanResults = [];
 let selectedResult = null;
 let scanCandles = null;
 let audioContext;
+const SYNC_WINDOW_SECONDS = 15;
+const ENTRY_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
+const EXIT_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
+let lastStopAlertTarget = null;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -29,6 +33,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: state.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
 const price = (value, symbol = selectedResult?.symbol || "BTCUSDT") => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: assets[symbol]?.decimals ?? 2, maximumFractionDigits: assets[symbol]?.decimals ?? 2 }).format(Number(value) || 0);
+const plainPrice = (value, symbol = selectedResult?.symbol || "BTCUSDT") => Number(value).toFixed(assets[symbol]?.decimals ?? 2);
 const pct = (value) => `${Number(value || 0).toFixed(0)}%`;
 
 function readState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; } }
@@ -36,6 +41,28 @@ function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st
 function setText(selector, value) { const element = $(selector); if (element) element.textContent = value; }
 function show(selector) { const element = $(selector); if (element) element.hidden = false; }
 function hide(selector) { const element = $(selector); if (element) element.hidden = true; }
+function formatSeconds(seconds) { return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; }
+function soundEnabled() { return Boolean($("#sound-alert-operation")?.checked || $("#sound-alert")?.checked); }
+async function copyPrice(key, button) {
+  const value = selectedResult?.[key];
+  if (!Number.isFinite(Number(value))) { showToast("Faça uma análise antes de copiar.", "error"); return; }
+  const text = plainPrice(value, selectedResult.symbol);
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); copied = true; }
+  } catch { /* fallback abaixo */ }
+  if (!copied) {
+    const field = document.createElement("textarea"); field.value = text; field.setAttribute("readonly", ""); field.style.position = "fixed"; field.style.opacity = "0"; document.body.appendChild(field); field.select();
+    try { copied = document.execCommand("copy"); } catch { copied = false; }
+    field.remove();
+  }
+  if (!copied) { showToast("Não foi possível copiar neste navegador.", "error"); return; }
+  const label = button.querySelector(".copy-label"); const original = label?.textContent || "Copiar";
+  if (label) label.textContent = "Copiado!"; button.classList.add("is-copied");
+  showToast(`${text} copiado para a área de transferência.`);
+  clearTimeout(button.copyTimer); button.copyTimer = setTimeout(() => { if (label) label.textContent = original; button.classList.remove("is-copied"); }, 1600);
+}
+function triggerAlert() { if (soundEnabled()) beep(); try { navigator.vibrate?.([140, 80, 180]); } catch { /* vibração é opcional */ } }
 
 function seededRandom(seed) { const value = Math.sin(seed) * 10000; return value - Math.floor(value); }
 function demoCandles(symbol, interval, limit = 180) {
@@ -117,36 +144,52 @@ function startCountdown() {
   const update = () => {
     const now = Date.now();
     if (selectedResult?.entryAt && !$("#opportunity-card").hidden) {
-      const remaining = selectedResult.entryAt - now;
-      const seconds = Math.max(0, Math.ceil(remaining / 1000));
-      const formatted = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-      const prep = preparationState(remaining, selectedResult.type);
+      const result = selectedResult;
+      const remaining = result.entryAt - now;
+      const entrySeconds = Math.max(0, Math.ceil(remaining / 1000));
+      const operationRemaining = result.operationEndAt - now;
+      const operationSeconds = Math.max(0, Math.ceil(operationRemaining / 1000));
+      const entrySyncActive = now >= result.entrySyncAt && now < result.entryAt;
+      const exitSyncActive = now >= result.operationExitSyncAt && now < result.operationEndAt;
+      const entryMoment = now >= result.entryAt && now < result.entryAt + 1500;
+      const operationStarted = now >= result.entryAt;
+      const operationExpired = now >= result.operationEndAt;
+      let prep;
+      if (operationExpired) prep = { cls: "is-stop", badge: "PARAR OPERAÇÃO AGORA", hint: "Feche no app de trading", instruction: "O tempo limite chegou. Feche a posição agora no app de trading e registre o resultado." };
+      else if (entryMoment) prep = { cls: "is-now", badge: `HORA DE ENTRAR: ${result.type === "sell" ? "VENDER" : "COMPRAR"} AGORA`, hint: "Execute somente na conta Demo", instruction: `Clique em ${result.type === "sell" ? "VENDER" : "COMPRAR"} agora no simulador e acompanhe a operação.` };
+      else if (operationStarted) prep = { cls: "is-active", badge: "OPERAÇÃO ATIVA", hint: `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`, instruction: "Acompanhe a posição no simulador e respeite o Stop Loss e o Alvo definidos." };
+      else prep = preparationState(remaining, result.type);
       const panel = $("#prep-panel");
-      panel.classList.remove("is-prepare", "is-attention", "is-imminent", "is-now", "is-missed");
+      panel.classList.remove("is-prepare", "is-attention", "is-imminent", "is-now", "is-missed", "is-active", "is-stop");
       panel.classList.add(prep.cls);
-      panel.classList.toggle("is-sell", selectedResult.type === "sell");
-      setText("#prep-badge-label", prep.badge);
-      setText("#prep-hint", prep.hint);
-      setText("#prep-instruction", prep.instruction);
-      setText("#prep-window", formatted);
-      setText("#entry-countdown", formatted);
-      setText("#prep-window-copy", remaining > 0 ? "para o momento da entrada" : "momento da entrada");
-      setText("#action-label", selectedResult.type === "sell" ? "EXECUTAR VENDA ÀS" : "EXECUTAR COMPRA ÀS");
-      setText("#entry-time", new Date(selectedResult.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-      const lead = Math.max(selectedResult.leadMs || 1, 1);
-      $("#prep-progress").style.width = `${clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
-      if (remaining <= 0 && remaining > -1500 && lastBeepTarget !== selectedResult.entryAt && $("#sound-alert")?.checked) { beep(); lastBeepTarget = selectedResult.entryAt; }
+      panel.classList.toggle("is-sell", result.type === "sell");
+      setText("#prep-badge-label", prep.badge); setText("#prep-hint", prep.hint); setText("#prep-instruction", prep.instruction);
+      setText("#prep-window", operationStarted ? formatSeconds(operationSeconds) : formatSeconds(entrySeconds));
+      setText("#prep-window-copy", operationStarted ? "até o encerramento" : "para o momento da entrada");
+      setText("#entry-countdown", operationStarted ? "ATIVA" : formatSeconds(entrySeconds));
+      setText("#action-label", operationStarted ? "ENCERRAR OPERAÇÃO ATÉ" : (result.type === "sell" ? "EXECUTAR VENDA ÀS" : "EXECUTAR COMPRA ÀS"));
+      setText("#entry-time", new Date(operationStarted ? result.operationEndAt : result.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      setText("#entry-sync-countdown", operationExpired ? "0s" : entryMoment || operationStarted ? "0s" : entrySyncActive ? `${entrySeconds}s` : "--");
+      setText("#entry-sync-state", operationExpired ? "CONCLUÍDA" : entryMoment ? "ENTRAR AGORA" : operationStarted ? "CONFIRMADA" : entrySyncActive ? "ENTRADA EM" : "AGUARDE");
+      setText("#entry-sync-copy", operationExpired || operationStarted ? "Entrada sincronizada no horário indicado." : entrySyncActive ? "Deixe a ordem pronta no app de trading." : `A contagem começa ${SYNC_WINDOW_SECONDS}s antes do horário.`);
+      setText("#exit-sync-countdown", operationExpired ? "0s" : exitSyncActive ? `${Math.max(0, Math.ceil(operationRemaining / 1000))}s` : "--");
+      setText("#exit-sync-state", operationExpired ? "PARAR AGORA" : exitSyncActive ? "ENCERRANDO EM" : operationStarted ? "OPERAÇÃO ATIVA" : "AGUARDE");
+      setText("#exit-sync-copy", operationExpired ? "Feche no app de trading agora." : exitSyncActive ? "Prepare-se para fechar a operação." : operationStarted ? `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.` : "A operação ainda não foi iniciada.");
+      $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment); $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
+      $("#entry-sync-card")?.classList.toggle("is-done", operationStarted); $("#exit-sync-card")?.classList.toggle("is-stop", operationExpired);
+      setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      $("#stop-alert-banner").hidden = !operationExpired;
+      const lead = Math.max(result.leadMs || 1, 1); $("#prep-progress").style.width = `${operationStarted ? 100 : clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
+      if (remaining <= 0 && lastBeepTarget !== result.entryAt) { if (remaining > -1500) triggerAlert(); lastBeepTarget = result.entryAt; }
+      if (operationExpired && lastStopAlertTarget !== result.operationEndAt) { triggerAlert(); lastStopAlertTarget = result.operationEndAt; }
     }
     if (!$("#waiting-card").hidden) {
-      const target = nextCandleDate();
-      const seconds = Math.max(0, Math.ceil((target.getTime() - now) / 1000));
-      setText("#waiting-countdown", `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`);
-      setText("#waiting-next-time", `próximo ciclo relevante às ${target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
-      if (seconds === 0 && $("#sound-alert")?.checked) beep();
+      const target = nextCandleDate(); const seconds = Math.max(0, Math.ceil((target.getTime() - now) / 1000));
+      setText("#waiting-countdown", formatSeconds(seconds)); setText("#waiting-next-time", `próximo ciclo relevante às ${target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+      if (seconds === 0 && soundEnabled()) beep();
     }
   };
-  update();
-  countdownTimer = setInterval(update, 250);
+  update(); countdownTimer = setInterval(update, 250);
 }
 function renderScanResult() {
   const result = selectedResult;
@@ -159,7 +202,11 @@ function renderScanResult() {
     return;
   }
   result.entryAt = entryTargetDate().getTime();
+  result.entrySyncAt = result.entryAt - ENTRY_SYNC_MS;
+  result.operationEndAt = result.entryAt + horizonMs();
+  result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS;
   result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
+  lastBeepTarget = null; lastStopAlertTarget = null;
   hide("#waiting-card");
   show("#opportunity-card");
   const asset = assets[result.symbol];
@@ -190,6 +237,7 @@ function bindEvents() {
   $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
   $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; hide("#opportunity-card"); hide("#waiting-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
   $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
+  $$(".copy-button").forEach((button) => button.addEventListener("click", () => copyPrice(button.dataset.copyKey, button)));
   $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
   $("#register-gain").addEventListener("click", () => registerResult("gain")); $("#register-loss").addEventListener("click", () => registerResult("loss"));
   $("#bankroll-input").addEventListener("change", (event) => { const value = Number(event.target.value); state.bankroll = Number.isFinite(value) ? Math.max(0, value) : 0; saveState(); updateBank(); showToast("Sua banca foi atualizada."); });
