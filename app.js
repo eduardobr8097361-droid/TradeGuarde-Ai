@@ -36,6 +36,7 @@ const SYNC_WINDOW_SECONDS = 15;
 const ENTRY_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
 const EXIT_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
 let lastStopAlertTarget = null;
+let lastExitWindowTarget = null;
 let currentOutcomeRecorded = false;
 let scanActive = false;
 let lastScanBest = null;
@@ -118,22 +119,43 @@ function setTradePriceDisplay(result, exitPrice = null) {
   if (!Number.isFinite(result?.entryPrice) || !Number.isFinite(exitPrice)) { setText("#trade-price-change", "--"); return; }
   const changePct = (exitPrice - result.entryPrice) / result.entryPrice * 100; const sign = changePct > 0 ? "+" : ""; setText("#trade-price-change", `${sign}${changePct.toFixed(2)}%`);
 }
+function updateLiveTradeDisplay(result, currentPrice) {
+  if (!result || !Number.isFinite(currentPrice)) return;
+  result.livePrice = currentPrice; setText("#trade-live-price", price(currentPrice, result.symbol));
+  const entry = Number(result.entryPrice || result.entry); const changePct = entry ? (currentPrice - entry) / entry * 100 : 0; const favorablePct = result.type === "sell" ? -changePct : changePct; const sign = changePct > 0 ? "+" : "";
+  setText("#trade-live-change", `${sign}${changePct.toFixed(2)}%`); const marginReached = favorablePct >= .04; if (!result.evaluated && marginReached) { show("#trade-margin-warning"); setText("#trade-live-copy", "Margem curta favorável atingida · Alvo ainda não tocado"); } setText("#trade-live-target", `Alvo: ${price(result.target, result.symbol)}`); setText("#trade-live-stop", `Stop: ${price(result.stop, result.symbol)}`); setText("#trade-live-remaining", `Tempo restante: ${formatSeconds(Math.max(0, Math.ceil((result.operationEndAt - Date.now()) / 1000)))}`);
+}
 function captureEntryPrice(result) {
   result.entryCaptured = true;
-  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { result.entryPrice = value; setTradePriceDisplay(result); return value; }).catch(() => { result.entryPrice = result.entry; setTradePriceDisplay(result); return result.entry; });
+  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { result.entryPrice = value; result.operationEndAt = Date.now() + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada capturada · monitorando Alvo e Stop Loss"); updateLiveTradeDisplay(result, value); return value; }).catch(() => { result.entryPrice = result.entry; result.operationEndAt = Date.now() + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); setText("#trade-live-copy", "Entrada de referência · aguardando preço ao vivo"); updateLiveTradeDisplay(result, result.entry); return result.entry; });
   return result.entryCapturePromise;
+}
+async function monitorLiveExit(result) {
+  if (!result || result.evaluated || result.livePricePromise || result.liveMonitorPending || !result.entryCaptured) return;
+  result.liveMonitorPending = true;
+  if (result.entryCapturePromise) await result.entryCapturePromise;
+  if (result.evaluated) { result.liveMonitorPending = false; return; }
+  const now = Date.now(); if (now - (result.lastLiveCheck || 0) < 900) return; result.lastLiveCheck = now;
+  result.livePricePromise = fetchTickerPrice(result.symbol).then((currentPrice) => {
+    updateLiveTradeDisplay(result, currentPrice); const targetHit = result.type === "sell" ? currentPrice <= result.target : currentPrice >= result.target; const stopHit = result.type === "sell" ? currentPrice >= result.stop : currentPrice <= result.stop;
+    if (targetHit || stopHit) closeOperationAtLevel(result, currentPrice, targetHit ? "target" : "stop");
+  }).catch(() => { setText("#trade-live-copy", "Preço ao vivo indisponível · tentando novamente..."); }).finally(() => { result.livePricePromise = null; result.liveMonitorPending = false; });
+}
+function closeOperationAtLevel(result, exitPrice, reason) {
+  if (!result || result.evaluated) return; result.autoExitReason = reason; result.operationEndAt = Date.now(); lastStopAlertTarget = result.operationEndAt;
+  const kind = reason === "target" ? "gain" : "loss"; recordAutomaticOutcome(result, exitPrice, kind); triggerAlert();
 }
 function showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl) {
   result.exitPrice = exitPrice; result.evaluated = true; currentOutcomeRecorded = true;
-  const label = kind === "gain" ? "SUCESSO / ACERTO" : kind === "loss" ? "PERDA / ERRO" : "NEUTRO / 0,00%";
-  setText("#trade-outcome-title", label); setText("#trade-outcome-status", `Avaliação automática · ${signedPnl >= 0 ? "+" : "−"}${money(Math.abs(signedPnl))}`); setText("#trade-outcome-help", `Entrada ${result.type === "sell" ? "VENDA" : "COMPRA"} comparada ao preço capturado no encerramento.`); setTradePriceDisplay(result, exitPrice);
+  const label = result.autoExitReason === "target" ? "ALVO ATINGIDO — OPERAÇÃO ENCERRADA (SUCESSO)" : result.autoExitReason === "stop" ? "STOP LOSS ATINGIDO — OPERAÇÃO ENCERRADA (PERDA)" : result.autoExitReason === "manual-margin" ? "ENCERRADA AGORA — MARGEM POSITIVA" : kind === "gain" ? "SUCESSO / ACERTO" : kind === "loss" ? "PERDA / ERRO" : "NEUTRO / 0,00%";
+  setText("#trade-outcome-title", label); setText("#trade-outcome-status", `Avaliação automática · ${signedPnl >= 0 ? "+" : "−"}${money(Math.abs(signedPnl))}`); setText("#trade-outcome-help", result.autoExitReason ? `Encerramento ${result.autoExitReason === "manual-margin" ? "manual pela margem positiva" : `automático pelo ${result.autoExitReason === "target" ? "Alvo (Take Profit)" : "Stop Loss"}`} no preço monitorado.` : `Entrada ${result.type === "sell" ? "VENDA" : "COMPRA"} comparada ao preço capturado no encerramento.`); setTradePriceDisplay(result, exitPrice); setText("#trade-live-title", result.autoExitReason === "target" ? "OPERAÇÃO ENCERRADA · ALVO ATINGIDO" : result.autoExitReason === "stop" ? "OPERAÇÃO ENCERRADA · STOP LOSS" : result.autoExitReason === "manual-margin" ? "OPERAÇÃO ENCERRADA · MARGEM POSITIVA" : "OPERAÇÃO ENCERRADA"); setText("#trade-live-copy", `Saída capturada em ${price(exitPrice, result.symbol)}`);
   hide("#exit-price-fallback"); renderTradeOutcomePanel();
 }
-function recordAutomaticOutcome(result, exitPrice) {
+function recordAutomaticOutcome(result, exitPrice, forcedKind = null) {
   const entryPrice = Number(result.entryPrice || result.entry); const change = exitPrice - entryPrice; const changePct = entryPrice ? change / entryPrice * 100 : 0; const epsilon = Math.max(entryPrice * 0.00001, 0.00000001);
-  const kind = Math.abs(change) <= epsilon ? "neutral" : result.type === "sell" ? change < 0 ? "gain" : "loss" : change > 0 ? "gain" : "loss";
+  const kind = forcedKind || (Math.abs(change) <= epsilon ? "neutral" : result.type === "sell" ? change < 0 ? "gain" : "loss" : change > 0 ? "gain" : "loss");
   const positionSize = state.bankroll * .02; const signedPnl = kind === "neutral" ? 0 : positionSize * (changePct / 100) * (result.type === "sell" ? -1 : 1);
-  state.dailyPnl += signedPnl; state.tradeCount += 1; state.tradeHistory.unshift({ kind, amount: Math.abs(signedPnl), estimatedPnl: signedPnl, confidence: result.confidence, confluence: result.confluence, criteriaTotal: result.criteriaTotal, confidenceCriteria: result.confidenceCriteria, symbol: assets[result.symbol]?.label, market: result.symbol, type: result.type, entryPrice, exitPrice, priceChange: change, priceChangePct: changePct, createdAt: Date.now(), automatic: true }); state.tradeHistory = state.tradeHistory.slice(0, 50); saveState(); updateBank(); showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl);
+  state.dailyPnl += signedPnl; state.tradeCount += 1; state.tradeHistory.unshift({ kind, amount: Math.abs(signedPnl), estimatedPnl: signedPnl, confidence: result.confidence, confluence: result.confluence, criteriaTotal: result.criteriaTotal, confidenceCriteria: result.confidenceCriteria, exitReason: result.autoExitReason || "time", symbol: assets[result.symbol]?.label, market: result.symbol, type: result.type, entryPrice, exitPrice, priceChange: change, priceChangePct: changePct, createdAt: Date.now(), automatic: true }); state.tradeHistory = state.tradeHistory.slice(0, 50); saveState(); updateBank(); showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl);
 }
 async function evaluateOperationAtClose(result) {
   if (result.evaluationPromise) return result.evaluationPromise;
@@ -217,6 +239,8 @@ function startCountdown() {
       const operationStarted = now >= result.entryAt;
       const operationExpired = now >= result.operationEndAt;
       if (operationStarted && !result.entryCaptured) captureEntryPrice(result);
+      if (operationStarted && !operationExpired && !result.evaluated) monitorLiveExit(result);
+      if (exitSyncActive && lastExitWindowTarget !== result.operationEndAt) { triggerAlert(); lastExitWindowTarget = result.operationEndAt; }
       if (operationExpired && !result.evaluated && !result.evaluationPromise) evaluateOperationAtClose(result);
       let prep;
       if (operationExpired) prep = { cls: "is-stop", badge: "PARAR OPERAÇÃO AGORA", hint: "Feche no app de trading", instruction: "O tempo limite chegou. Feche a posição agora no app de trading e registre o resultado." };
@@ -241,6 +265,7 @@ function startCountdown() {
       setText("#exit-sync-copy", operationExpired ? "Feche no app de trading agora." : exitSyncActive ? "Prepare-se para fechar a operação." : operationStarted ? `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.` : "A operação ainda não foi iniciada.");
       $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment); $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
       $("#entry-sync-card")?.classList.toggle("is-done", operationStarted); $("#exit-sync-card")?.classList.toggle("is-stop", operationExpired);
+      if (operationStarted && !result.evaluated) { show("#trade-live-status"); updateLiveTradeDisplay(result, result.livePrice || result.entryPrice || result.entry); }
       setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       $("#stop-alert-banner").hidden = !operationExpired;
       const lead = Math.max(result.leadMs || 1, 1); $("#prep-progress").style.width = `${operationStarted ? 100 : clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
@@ -271,13 +296,13 @@ function renderScanResult() {
     startCountdown();
     return;
   }
-  result.entryAt = entryTargetDate().getTime();
+  result.entryAt = Date.now() + ENTRY_SYNC_MS;
   result.entrySyncAt = result.entryAt - ENTRY_SYNC_MS;
   result.operationEndAt = result.entryAt + horizonMs();
   result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS;
   result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
-  result.entryPrice = null; result.exitPrice = null; result.entryCaptured = false; result.evaluated = false; result.evaluationPromise = null;
-  lastBeepTarget = null; lastStopAlertTarget = null; currentOutcomeRecorded = false;
+  result.entryPrice = null; result.exitPrice = null; result.livePrice = null; result.entryCaptured = false; result.evaluated = false; result.evaluationPromise = null; result.livePricePromise = null; result.liveMonitorPending = false; result.autoExitReason = null;
+  lastBeepTarget = null; lastStopAlertTarget = null; lastExitWindowTarget = null; currentOutcomeRecorded = false;
   hide("#waiting-card");
   show("#opportunity-card");
   show("#trade-outcome-card");
@@ -295,7 +320,7 @@ function renderScanResult() {
   setText("#result-entry", price(result.entry, result.symbol));
   setText("#result-stop", price(result.stop, result.symbol));
   setText("#result-target", price(result.target, result.symbol));
-  setText("#trade-entry-price", "--"); setText("#trade-exit-price", "--"); setText("#trade-price-change", "--"); setText("#trade-outcome-title", "Aguardando o encerramento"); setText("#trade-outcome-status", "Ainda não avaliado"); hide("#exit-price-fallback");
+  setText("#trade-entry-price", "--"); setText("#trade-live-price", "--"); setText("#trade-live-change", "--"); setText("#trade-exit-price", "--"); setText("#trade-price-change", "--"); hide("#trade-live-status"); hide("#trade-margin-warning"); setText("#trade-outcome-title", "Aguardando o encerramento"); setText("#trade-outcome-status", "Ainda não avaliado"); hide("#exit-price-fallback");
   scanCandles = result.candles;
   startCountdown();
 }
@@ -339,6 +364,7 @@ function bindEvents() {
   $("#min-confidence").addEventListener("change", (event) => { state.minConfidence = [88, 90, 92].includes(Number(event.target.value)) ? Number(event.target.value) : 88; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Corte mínimo atualizado para ${state.minConfidence}%. Faça uma nova análise.`); });
   $("#min-confluence").addEventListener("change", (event) => { state.minConfluence = [14, 15, 16].includes(Number(event.target.value)) ? Number(event.target.value) : 14; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Confluência mínima atualizada para ${state.minConfluence}/17. Inicie o escaneamento.`); });
   $("#stop-scan").addEventListener("click", stopScanning);
+  $("#close-now").addEventListener("click", async () => { if (!selectedResult || selectedResult.evaluated || !selectedResult.livePrice) return; selectedResult.autoExitReason = "manual-margin"; selectedResult.operationEndAt = Date.now(); const priceNow = selectedResult.livePrice; recordAutomaticOutcome(selectedResult, priceNow); triggerAlert(); });
   $("#scan-button").addEventListener("click", scanMarkets); $("#new-scan").addEventListener("click", scanMarkets); $("#new-scan-waiting").addEventListener("click", scanMarkets);
   $$(".copy-button").forEach((button) => button.addEventListener("click", () => copyPrice(button.dataset.copyKey, button)));
   $("#toggle-chart").addEventListener("click", () => { const canvas = $("#mini-chart"); canvas.hidden = !canvas.hidden; if (!canvas.hidden) { drawMiniChart(); setText("#toggle-chart", "Ocultar gráfico simplificado"); } else { $("#toggle-chart").innerHTML = '<i data-lucide="line-chart"></i> Ver gráfico simplificado'; window.lucide?.createIcons(); } });
