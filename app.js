@@ -264,19 +264,22 @@ function startCountdown() {
       const result = selectedResult;
       const remaining = result.entryAt - now;
       const entrySeconds = Math.max(0, Math.ceil(remaining / 1000));
+      const entryReached = now >= result.entryAt;
+      const entryCapturing = entryReached && !result.entryCaptured;
       const operationStarted = Boolean(result.entryCaptured && result.operationStartedAt && now >= result.operationStartedAt);
       const operationRemaining = operationStarted && result.operationEndAt ? result.operationEndAt - now : 0;
       const operationSeconds = Math.max(0, Math.ceil(operationRemaining / 1000));
-      const entrySyncActive = !operationStarted && now >= result.entrySyncAt && now < result.entryAt;
+      const entrySyncActive = !entryReached;
       const exitSyncActive = operationStarted && result.operationExitSyncAt && now >= result.operationExitSyncAt && now < result.operationEndAt;
-      const entryMoment = !operationStarted && now >= result.entryAt && now < result.entryAt + 1500;
+      const entryMoment = !operationStarted && entryReached && now < result.entryAt + 1500;
       const operationExpired = Boolean(operationStarted && result.operationEndAt && now >= result.operationEndAt);
-      if (operationStarted && !result.entryCaptured) captureEntryPrice(result);
+      if (entryReached && !result.entryCaptured) captureEntryPrice(result);
       if (operationStarted && !operationExpired && !result.evaluated) monitorLiveExit(result);
       if (exitSyncActive && lastExitWindowTarget !== result.operationEndAt) { triggerAlert(); lastExitWindowTarget = result.operationEndAt; }
       if (operationExpired && !result.evaluated && !result.evaluationPromise) evaluateOperationAtClose(result);
       let prep;
       if (operationExpired) prep = { cls: "is-stop", badge: "PARAR OPERAÇÃO AGORA", hint: "Feche no app de trading", instruction: "O tempo limite chegou. Feche a posição agora no app de trading e registre o resultado." };
+      else if (entryCapturing) prep = { cls: "is-now", badge: "CAPTURANDO ENTRADA REAL", hint: "Consultando o preço neste instante", instruction: "A operação começará assim que o preço real for confirmado." };
       else if (entryMoment) prep = { cls: "is-now", badge: `HORA DE ENTRAR: ${result.type === "sell" ? "VENDER" : "COMPRAR"} AGORA`, hint: "Execute somente na conta Demo", instruction: `Clique em ${result.type === "sell" ? "VENDER" : "COMPRAR"} agora no simulador e acompanhe a operação.` };
       else if (operationStarted) prep = { cls: "is-active", badge: "OPERAÇÃO ATIVA", hint: `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`, instruction: "Acompanhe a posição no simulador e respeite o Stop Loss e o Alvo definidos." };
       else prep = preparationState(remaining, result.type);
@@ -287,16 +290,16 @@ function startCountdown() {
       setText("#prep-badge-label", prep.badge); setText("#prep-hint", prep.hint); setText("#prep-instruction", prep.instruction);
       setText("#prep-window", operationStarted ? formatSeconds(operationSeconds) : formatSeconds(entrySeconds));
       setText("#prep-window-copy", operationStarted ? "até o encerramento" : "para o momento da entrada");
-      setText("#entry-countdown", operationStarted ? "ATIVA" : formatSeconds(entrySeconds));
+      setText("#entry-countdown", operationStarted ? "ATIVA" : entryCapturing ? "CAPTURANDO" : formatSeconds(entrySeconds));
       setText("#action-label", operationStarted ? "ENCERRAR OPERAÇÃO ATÉ" : (result.type === "sell" ? "EXECUTAR VENDA ÀS" : "EXECUTAR COMPRA ÀS"));
       setText("#entry-time", new Date(operationStarted ? result.operationEndAt : result.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-      setText("#entry-sync-countdown", operationExpired ? "0s" : entryMoment || operationStarted ? "0s" : entrySyncActive ? `${entrySeconds}s` : "--");
-      setText("#entry-sync-state", operationExpired ? "CONCLUÍDA" : entryMoment ? "ENTRAR AGORA" : operationStarted ? "CONFIRMADA" : entrySyncActive ? "ENTRADA EM" : "AGUARDE");
+      setText("#entry-sync-countdown", operationExpired ? "0s" : entryCapturing ? "..." : entryMoment || operationStarted ? "0s" : entrySyncActive ? `${entrySeconds}s` : "--");
+      setText("#entry-sync-state", operationExpired ? "CONCLUÍDA" : entryCapturing ? "CAPTURANDO" : entryMoment ? "ENTRAR AGORA" : operationStarted ? "CONFIRMADA" : entrySyncActive ? "ENTRADA EM" : "AGUARDE");
       setText("#entry-sync-copy", operationExpired || operationStarted ? "Entrada capturada no instante real de início." : entrySyncActive ? "Prepare a ordem: o trade começa somente quando 01:45 zerar." : `Organize a ordem durante os ${SYNC_WINDOW_SECONDS}s de preparação.`);
       setText("#exit-sync-countdown", operationExpired ? "0s" : exitSyncActive ? `${Math.max(0, Math.ceil(operationRemaining / 1000))}s` : "--");
       setText("#exit-sync-state", operationExpired ? "PARAR AGORA" : exitSyncActive ? "ENCERRANDO EM" : operationStarted ? "OPERAÇÃO ATIVA" : "AGUARDE");
       setText("#exit-sync-copy", operationExpired ? "Feche no app de trading agora." : exitSyncActive ? "Prepare-se para fechar a operação." : operationStarted ? `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.` : "A operação ainda não foi iniciada.");
-      $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment); if ($("#exit-sync-card")) $("#exit-sync-card").hidden = !operationStarted; $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
+      $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment || entryCapturing); if ($("#exit-sync-card")) $("#exit-sync-card").hidden = !operationStarted; $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
       $("#entry-sync-card")?.classList.toggle("is-done", operationStarted); $("#exit-sync-card")?.classList.toggle("is-stop", operationExpired);
       if (operationStarted && result.entryCaptured && result.entryPrice && !result.evaluated) { show("#trade-live-status"); show("#trade-outcome-card"); updateLiveTradeDisplay(result, result.livePrice || result.entryPrice); }
       setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", operationStarted ? new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "após a entrada");
