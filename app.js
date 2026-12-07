@@ -15,12 +15,12 @@ const assets = {
   EURUSDT: { label: "EUR/USDT", name: "Euro / dólar", icon: "€", seed: 7.1, decimals: 4 },
 };
 function getDayKey() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
-const defaultState = { horizon: "5m", assetSelection: "AUTO", minConfidence: 80, minConfluence: 8, bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
+const defaultState = { horizon: "5m", assetSelection: "AUTO", minConfidence: 88, minConfluence: 8, bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
 const state = { ...defaultState, ...(readState() || {}) };
 if (state.dayKey !== getDayKey()) { state.dailyPnl = 0; state.tradeCount = 0; state.dayKey = getDayKey(); }
 state.horizon = ["2m", "3m", "5m", "10m", "15m", "30m"].includes(state.horizon) ? state.horizon : "5m";
 state.assetSelection = ["AUTO", ...Object.keys(assets)].includes(state.assetSelection) ? state.assetSelection : "AUTO";
-state.minConfidence = [80, 85, 88, 90, 92].includes(Number(state.minConfidence)) ? Number(state.minConfidence) : 80;
+state.minConfidence = [80, 85, 88, 90, 92].includes(Number(state.minConfidence)) ? Number(state.minConfidence) : 88;
 state.minConfluence = [8, 9, 10].includes(Number(state.minConfluence)) ? Number(state.minConfluence) : 8;
 state.currency = state.currency === "USD" ? "USD" : "BRL";
 state.bankroll = Number.isFinite(Number(state.bankroll)) ? Math.max(0, Number(state.bankroll)) : 500;
@@ -34,9 +34,9 @@ let scanResults = [];
 let selectedResult = null;
 let scanCandles = null;
 let audioContext;
-const SYNC_WINDOW_SECONDS = 15;
+const SYNC_WINDOW_SECONDS = 105;
 const ENTRY_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
-const EXIT_SYNC_MS = SYNC_WINDOW_SECONDS * 1000;
+const EXIT_SYNC_MS = 15 * 1000;
 let lastStopAlertTarget = null;
 let lastExitWindowTarget = null;
 let currentOutcomeRecorded = false;
@@ -133,13 +133,15 @@ function captureEntryPrice(result) {
 }
 async function monitorLiveExit(result) {
   if (!result || result.evaluated || result.livePricePromise || result.liveMonitorPending || !result.entryCaptured) return;
-  result.liveMonitorPending = true;
+  const now = Date.now(); if (now - (result.lastLiveCheck || 0) < 900) return;
+  result.liveMonitorPending = true; result.lastLiveCheck = now;
   if (result.entryCapturePromise) await result.entryCapturePromise;
   if (result.evaluated) { result.liveMonitorPending = false; return; }
-  const now = Date.now(); if (now - (result.lastLiveCheck || 0) < 900) return; result.lastLiveCheck = now;
   result.livePricePromise = fetchTickerPrice(result.symbol).then((currentPrice) => {
-    updateLiveTradeDisplay(result, currentPrice); const targetHit = result.type === "sell" ? currentPrice <= result.target : currentPrice >= result.target; const stopHit = result.type === "sell" ? currentPrice >= result.stop : currentPrice <= result.stop;
-    if (targetHit || stopHit) closeOperationAtLevel(result, currentPrice, targetHit ? "target" : "stop");
+    const numericPrice = Number(currentPrice); const numericTarget = Number(result.target); const numericStop = Number(result.stop);
+    if (!Number.isFinite(numericPrice) || !Number.isFinite(numericTarget) || !Number.isFinite(numericStop)) throw new Error("níveis numéricos inválidos");
+    updateLiveTradeDisplay(result, numericPrice); const targetHit = result.type === "sell" ? numericPrice <= numericTarget : numericPrice >= numericTarget; const stopHit = result.type === "sell" ? numericPrice >= numericStop : numericPrice <= numericStop;
+    if (targetHit || stopHit) closeOperationAtLevel(result, numericPrice, targetHit ? "target" : "stop");
   }).catch(() => { setText("#trade-live-copy", "Preço ao vivo indisponível · tentando novamente..."); }).finally(() => { result.livePricePromise = null; result.liveMonitorPending = false; });
 }
 function closeOperationAtLevel(result, exitPrice, reason) {
@@ -148,8 +150,9 @@ function closeOperationAtLevel(result, exitPrice, reason) {
 }
 function showAutomaticEvaluation(result, exitPrice, kind, changePct, signedPnl) {
   result.exitPrice = exitPrice; result.evaluated = true; currentOutcomeRecorded = true;
+  const exitLabel = result.autoExitReason === "target" ? "Alvo atingido" : result.autoExitReason === "stop" ? "Stop Loss atingido" : result.autoExitReason === "manual-margin" ? "Encerramento antecipado · margem positiva (+0,04%+)" : "Fim do tempo";
   const label = result.autoExitReason === "target" ? "ALVO ATINGIDO — OPERAÇÃO ENCERRADA (SUCESSO)" : result.autoExitReason === "stop" ? "STOP LOSS ATINGIDO — OPERAÇÃO ENCERRADA (PERDA)" : result.autoExitReason === "manual-margin" ? "ENCERRADA AGORA — MARGEM POSITIVA" : kind === "gain" ? "SUCESSO / ACERTO" : kind === "loss" ? "PERDA / ERRO" : "NEUTRO / 0,00%";
-  setText("#trade-outcome-title", label); setText("#trade-outcome-status", `Avaliação automática · ${signedPnl >= 0 ? "+" : "−"}${money(Math.abs(signedPnl))}`); setText("#trade-outcome-help", result.autoExitReason ? `Encerramento ${result.autoExitReason === "manual-margin" ? "manual pela margem positiva" : `automático pelo ${result.autoExitReason === "target" ? "Alvo (Take Profit)" : "Stop Loss"}`} no preço monitorado.` : `Entrada ${result.type === "sell" ? "VENDA" : "COMPRA"} comparada ao preço capturado no encerramento.`); setTradePriceDisplay(result, exitPrice); setText("#trade-live-title", result.autoExitReason === "target" ? "OPERAÇÃO ENCERRADA · ALVO ATINGIDO" : result.autoExitReason === "stop" ? "OPERAÇÃO ENCERRADA · STOP LOSS" : result.autoExitReason === "manual-margin" ? "OPERAÇÃO ENCERRADA · MARGEM POSITIVA" : "OPERAÇÃO ENCERRADA"); setText("#trade-live-copy", `Saída capturada em ${price(exitPrice, result.symbol)}`);
+  setText("#trade-outcome-title", label); setText("#trade-outcome-status", `Avaliação automática · ${signedPnl >= 0 ? "+" : "−"}${money(Math.abs(signedPnl))}`); setText("#trade-outcome-help", `${exitLabel}. ${result.autoExitReason ? "Preço monitorado comparado aos níveis definidos." : `Entrada ${result.type === "sell" ? "VENDA" : "COMPRA"} comparada ao preço capturado no encerramento.`}`); setTradePriceDisplay(result, exitPrice); setText("#trade-live-title", result.autoExitReason === "target" ? "OPERAÇÃO ENCERRADA · ALVO ATINGIDO" : result.autoExitReason === "stop" ? "OPERAÇÃO ENCERRADA · STOP LOSS" : result.autoExitReason === "manual-margin" ? "OPERAÇÃO ENCERRADA · MARGEM POSITIVA" : "OPERAÇÃO ENCERRADA · FIM DO TEMPO"); setText("#trade-live-copy", `${exitLabel} · saída capturada em ${price(exitPrice, result.symbol)}`);
   hide("#exit-price-fallback"); renderTradeOutcomePanel();
 }
 function recordAutomaticOutcome(result, exitPrice, forcedKind = null) {
@@ -384,7 +387,7 @@ function showToast(message, tone = "success") { const toast = $("#toast"); setTe
 function bindEvents() {
   $$('[data-tab]').forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab)));
   $$('[data-horizon]').forEach((button) => button.addEventListener("click", () => { state.horizon = button.dataset.horizon; scanActive = false; clearInterval(scanTimer); updateHorizonUI(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); saveState(); showToast(`Tempo da corretora: ${button.textContent}. Faça uma nova análise.`); }));
-  $("#min-confidence").addEventListener("change", (event) => { state.minConfidence = [80, 85, 88, 90, 92].includes(Number(event.target.value)) ? Number(event.target.value) : 80; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Corte mínimo atualizado para ${state.minConfidence}%. Faça uma nova análise.`); });
+  $("#min-confidence").addEventListener("change", (event) => { state.minConfidence = [80, 85, 88, 90, 92].includes(Number(event.target.value)) ? Number(event.target.value) : 88; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Corte mínimo atualizado para ${state.minConfidence}%. A faixa recomendada é 88% ou mais. Faça uma nova análise.`); });
   $("#min-confluence").addEventListener("change", (event) => { state.minConfluence = [8, 9, 10].includes(Number(event.target.value)) ? Number(event.target.value) : 8; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); showToast(`Confluência mínima atualizada para ${state.minConfluence}/10. Inicie o escaneamento.`); });
   $("#asset-selection").addEventListener("change", (event) => { state.assetSelection = ["AUTO", ...Object.keys(assets)].includes(event.target.value) ? event.target.value : "AUTO"; scanActive = false; clearInterval(scanTimer); saveState(); clearInterval(countdownTimer); selectedResult = null; currentOutcomeRecorded = false; hide("#opportunity-card"); hide("#waiting-card"); hide("#trade-outcome-card"); show("#ready-card"); setText("#recommended-asset", state.assetSelection === "AUTO" ? "Automático · aguardando análise" : `${assets[state.assetSelection].label} · aguardando análise`); showToast(`Ativo de análise: ${assets[state.assetSelection].label || "Automático"}.`); });
   $("#stop-scan").addEventListener("click", stopScanning);
