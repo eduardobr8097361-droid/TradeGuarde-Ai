@@ -127,9 +127,15 @@ function updateLiveTradeDisplay(result, currentPrice) {
   const entry = Number(result.entryPrice || result.entry); const changePct = entry ? (currentPrice - entry) / entry * 100 : 0; const favorablePct = result.type === "sell" ? -changePct : changePct; const sign = changePct > 0 ? "+" : ""; const favorableSign = favorablePct > 0 ? "+" : "";
   setText("#trade-live-change", `${sign}${changePct.toFixed(2)}%`); setText("#trade-live-favorable", `${favorableSign}${favorablePct.toFixed(2)}%`); const marginReached = Number(state.autoMarginPct) > 0 && favorablePct >= Number(state.autoMarginPct); if (!result.evaluated && marginReached) show("#trade-margin-warning"); setText("#trade-live-target", `Alvo: ${price(result.target, result.symbol)}`); setText("#trade-live-stop", `Stop: ${price(result.stop, result.symbol)}`); setText("#trade-live-remaining", `Tempo restante: ${formatSeconds(Math.max(0, Math.ceil((result.operationEndAt - Date.now()) / 1000)))}`);
 }
+function recalculateTradeLevels(result, entryPrice) {
+  const entry = Number(entryPrice); const riskDistance = Math.max(Number(result.riskDistance) || 0, entry * .002); if (!Number.isFinite(entry) || entry <= 0) return;
+  result.entry = entry; result.entryPrice = entry; result.stop = result.type === "sell" ? entry + riskDistance : entry - riskDistance; result.target = result.type === "sell" ? entry - riskDistance * 2 : entry + riskDistance * 2; result.riskPct = riskDistance / entry * 100; result.rewardPct = riskDistance * 2 / entry * 100; result.rewardRiskRatio = 2;
+  setText("#result-entry", price(result.entry, result.symbol)); setText("#result-stop", price(result.stop, result.symbol)); setText("#result-target", price(result.target, result.symbol)); setText("#result-risk-reward", "R/R 1:2.00"); setText("#result-stop-pct", `Stop: -${result.riskPct.toFixed(2)}%`); setText("#result-target-pct", `Alvo: +${result.rewardPct.toFixed(2)}%`);
+}
 function captureEntryPrice(result) {
-  result.entryCaptured = true;
-  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { result.entryPrice = value; result.operationEndAt = Date.now() + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada capturada · monitorando Alvo e Stop Loss"); updateLiveTradeDisplay(result, value); return value; }).catch(() => { result.entryPrice = result.entry; result.operationEndAt = Date.now() + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); setText("#trade-live-copy", "Entrada de referência · aguardando preço ao vivo"); updateLiveTradeDisplay(result, result.entry); return result.entry; });
+  if (result.entryCapturePromise || result.entryCaptured) return result.entryCapturePromise;
+  result.entryCaptureStartedAt = Date.now();
+  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { recalculateTradeLevels(result, value); result.entryCaptured = true; result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada capturada após 01:45 · monitorando Alvo, Stop e margem"); updateLiveTradeDisplay(result, value); return value; }).catch(() => { const fallback = Number(result.entry); recalculateTradeLevels(result, fallback); result.entryCaptured = true; result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada de referência após 01:45 · tentando preço ao vivo"); updateLiveTradeDisplay(result, fallback); return fallback; });
   return result.entryCapturePromise;
 }
 async function monitorLiveExit(result) {
@@ -198,7 +204,7 @@ function analyze(symbol, candles) {
   const entry = last.close; const risk = Math.max(range * 1.2, entry * .002); const stop = type === "sell" ? entry + risk : entry - risk; const target = type === "sell" ? entry - risk * 2 : entry + risk * 2;
   const criteria = ["Tendência principal", "Força / inclinação", "Alinhamento multi-timeframe", "Estrutura de mercado", "Posição vs. VWAP", "Rompimento / rejeição", "Momentum MACD", "RSI sem exaustão", "Confirmação de volume", "ATR saudável + risco-retorno"];
   const checks = type === "buy" ? buyChecks : sellChecks; const riskPct = Math.abs(entry - stop) / entry * 100; const rewardPct = Math.abs(target - entry) / entry * 100; const rewardRiskRatio = riskPct > 0 ? rewardPct / riskPct : 0; const alignedCriteria = checks.map((passed, criterionIndex) => passed ? criteria[criterionIndex] : null).filter(Boolean); const confidence = clamp(Math.round(rawScore / 10 * 100), 45, 100); const volatilityPct = atrRatio * 100; const volatilityClass = volatilityPct < .15 ? "Baixa" : volatilityPct <= 1.2 ? "Ideal/Moderada" : "Alta/Agitada";
-  return { symbol, candles, type, confidence, confidenceCriteria: rawScore, confluence: rawScore, confidenceCriteriaTotal: 10, criteriaTotal: 10, criteria, alignedCriteria, entry, stop, target, latestRsi, volumeRatio, trendUp, buyScore, sellScore, vwap, riskPct, rewardPct, rewardRiskRatio, volatilityPct, volatilityClass, time: Date.now(), live: true };
+  return { symbol, candles, type, confidence, confidenceCriteria: rawScore, confluence: rawScore, confidenceCriteriaTotal: 10, criteriaTotal: 10, criteria, alignedCriteria, entry, stop, target, riskDistance: risk, latestRsi, volumeRatio, trendUp, buyScore, sellScore, vwap, riskPct, rewardPct, rewardRiskRatio, volatilityPct, volatilityClass, time: Date.now(), live: true };
 }
 function humanSummary(result) { if (result.type === "buy") return "O preço acabou de ganhar força compradora após tocar uma zona segura de suporte."; if (result.type === "sell") return "O preço mostrou pressão vendedora após rejeitar uma região importante de resistência."; return "Os ativos monitorados estão sem uma direção clara o bastante para justificar uma entrada."; }
 function scoreResult(result) { return result.type === "neutral" ? 48 : result.confidence; }
@@ -258,13 +264,13 @@ function startCountdown() {
       const result = selectedResult;
       const remaining = result.entryAt - now;
       const entrySeconds = Math.max(0, Math.ceil(remaining / 1000));
-      const operationRemaining = result.operationEndAt - now;
+      const operationStarted = Boolean(result.entryCaptured && result.operationStartedAt && now >= result.operationStartedAt);
+      const operationRemaining = operationStarted && result.operationEndAt ? result.operationEndAt - now : 0;
       const operationSeconds = Math.max(0, Math.ceil(operationRemaining / 1000));
-      const entrySyncActive = now >= result.entrySyncAt && now < result.entryAt;
-      const exitSyncActive = now >= result.operationExitSyncAt && now < result.operationEndAt;
-      const entryMoment = now >= result.entryAt && now < result.entryAt + 1500;
-      const operationStarted = now >= result.entryAt;
-      const operationExpired = now >= result.operationEndAt;
+      const entrySyncActive = !operationStarted && now >= result.entrySyncAt && now < result.entryAt;
+      const exitSyncActive = operationStarted && result.operationExitSyncAt && now >= result.operationExitSyncAt && now < result.operationEndAt;
+      const entryMoment = !operationStarted && now >= result.entryAt && now < result.entryAt + 1500;
+      const operationExpired = Boolean(operationStarted && result.operationEndAt && now >= result.operationEndAt);
       if (operationStarted && !result.entryCaptured) captureEntryPrice(result);
       if (operationStarted && !operationExpired && !result.evaluated) monitorLiveExit(result);
       if (exitSyncActive && lastExitWindowTarget !== result.operationEndAt) { triggerAlert(); lastExitWindowTarget = result.operationEndAt; }
@@ -286,14 +292,14 @@ function startCountdown() {
       setText("#entry-time", new Date(operationStarted ? result.operationEndAt : result.entryAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       setText("#entry-sync-countdown", operationExpired ? "0s" : entryMoment || operationStarted ? "0s" : entrySyncActive ? `${entrySeconds}s` : "--");
       setText("#entry-sync-state", operationExpired ? "CONCLUÍDA" : entryMoment ? "ENTRAR AGORA" : operationStarted ? "CONFIRMADA" : entrySyncActive ? "ENTRADA EM" : "AGUARDE");
-      setText("#entry-sync-copy", operationExpired || operationStarted ? "Entrada sincronizada no horário indicado." : entrySyncActive ? "Deixe a ordem pronta no app de trading." : `A contagem começa ${SYNC_WINDOW_SECONDS}s antes do horário.`);
+      setText("#entry-sync-copy", operationExpired || operationStarted ? "Entrada capturada no instante real de início." : entrySyncActive ? "Prepare a ordem: o trade começa somente quando 01:45 zerar." : `Organize a ordem durante os ${SYNC_WINDOW_SECONDS}s de preparação.`);
       setText("#exit-sync-countdown", operationExpired ? "0s" : exitSyncActive ? `${Math.max(0, Math.ceil(operationRemaining / 1000))}s` : "--");
       setText("#exit-sync-state", operationExpired ? "PARAR AGORA" : exitSyncActive ? "ENCERRANDO EM" : operationStarted ? "OPERAÇÃO ATIVA" : "AGUARDE");
       setText("#exit-sync-copy", operationExpired ? "Feche no app de trading agora." : exitSyncActive ? "Prepare-se para fechar a operação." : operationStarted ? `Encerrar até ${new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.` : "A operação ainda não foi iniciada.");
-      $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment); $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
+      $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment); if ($("#exit-sync-card")) $("#exit-sync-card").hidden = !operationStarted; $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
       $("#entry-sync-card")?.classList.toggle("is-done", operationStarted); $("#exit-sync-card")?.classList.toggle("is-stop", operationExpired);
-      if (operationStarted && !result.evaluated) { show("#trade-live-status"); updateLiveTradeDisplay(result, result.livePrice || result.entryPrice || result.entry); }
-      setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      if (operationStarted && result.entryCaptured && result.entryPrice && !result.evaluated) { show("#trade-live-status"); show("#trade-outcome-card"); updateLiveTradeDisplay(result, result.livePrice || result.entryPrice); }
+      setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", operationStarted ? new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "após a entrada");
       $("#stop-alert-banner").hidden = !operationExpired;
       const lead = Math.max(result.leadMs || 1, 1); $("#prep-progress").style.width = `${operationStarted ? 100 : clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
       if (remaining <= 0 && lastBeepTarget !== result.entryAt) { if (remaining > -1500) triggerAlert(); lastBeepTarget = result.entryAt; }
@@ -325,14 +331,14 @@ function renderScanResult() {
   }
   result.entryAt = Date.now() + ENTRY_SYNC_MS;
   result.entrySyncAt = result.entryAt - ENTRY_SYNC_MS;
-  result.operationEndAt = result.entryAt + horizonMs();
-  result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS;
+  result.operationEndAt = null;
+  result.operationExitSyncAt = null;
   result.leadMs = Math.max(result.entryAt - Date.now(), 60000);
-  result.entryPrice = null; result.exitPrice = null; result.livePrice = null; result.entryCaptured = false; result.evaluated = false; result.evaluationPromise = null; result.livePricePromise = null; result.liveMonitorPending = false; result.autoExitReason = null;
+  result.entryPrice = null; result.exitPrice = null; result.livePrice = null; result.entryCaptured = false; result.operationStartedAt = null; result.evaluated = false; result.evaluationPromise = null; result.livePricePromise = null; result.liveMonitorPending = false; result.autoExitReason = null;
   lastBeepTarget = null; lastStopAlertTarget = null; lastExitWindowTarget = null; currentOutcomeRecorded = false;
   hide("#waiting-card");
   show("#opportunity-card");
-  show("#trade-outcome-card");
+  hide("#trade-outcome-card");
   updateTradeOutcomePrompt(false);
   const asset = assets[result.symbol];
   setText("#opportunity-asset", asset.label);
