@@ -201,7 +201,7 @@ function scoreResult(result) { return result.type === "neutral" ? 48 : result.co
 
 function renderVolatility(results = []) {
   const grid = $("#volatility-grid"); if (!grid) return; grid.replaceChildren();
-  const ranked = [...results].filter((result) => Number.isFinite(result.volatilityPct)).sort((a, b) => Math.abs(a.volatilityPct - .42) - Math.abs(b.volatilityPct - .42)); const recommended = ranked[0];
+  const ranked = [...results].filter((result) => Number.isFinite(result.volatilityPct)).sort((a, b) => { const score = (result) => result.confluence * 10 + (result.volatilityClass === "Ideal/Moderada" ? 30 : result.volatilityClass === "Baixa" ? 10 : 0) - Math.abs(result.volatilityPct - .42) * 20; return score(b) - score(a); }); const recommended = ranked[0];
   if (recommended) { setText("#recommended-asset", `Mais recomendado: ${assets[recommended.symbol].label}`); setText("#recommended-reason", `Volatilidade ${recommended.volatilityClass.toLowerCase()} (${recommended.volatilityPct.toFixed(2)}%) e leitura ${recommended.confluence}/10 — melhor equilíbrio para ${Number.parseInt(state.horizon, 10)} min.`); }
   ranked.forEach((result) => { const chip = document.createElement("div"); chip.className = `volatility-chip ${result.volatilityClass === "Ideal/Moderada" ? "is-ideal" : result.volatilityClass === "Alta/Agitada" ? "is-high" : ""}`; const name = document.createElement("b"); name.textContent = assets[result.symbol].label; const value = document.createElement("small"); value.textContent = `${result.volatilityPct.toFixed(2)}% · ${result.volatilityClass}`; chip.append(name, value); grid.append(chip); });
 }
