@@ -15,10 +15,11 @@ const assets = {
   EURUSDT: { label: "EUR/USDT", name: "Euro / dólar", icon: "€", seed: 7.1, decimals: 4 },
 };
 function getDayKey() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
-const defaultState = { horizon: "5m", assetSelection: "AUTO", minConfidence: 88, minConfluence: 8, autoMarginPct: 0.04, riskMode: "AUTO", manualRiskPct: 0.20, shortRewardRisk: 2, bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
+const defaultState = { horizon: "5m", autoHorizon: "5m", assetSelection: "AUTO", minConfidence: 88, minConfluence: 8, autoMarginPct: 0.04, riskMode: "AUTO", manualRiskPct: 0.20, shortRewardRisk: 2, bankroll: 500, currency: "BRL", dailyPnl: 0, tradeCount: 0, lastScan: null, dayKey: getDayKey() };
 const state = { ...defaultState, ...(readState() || {}) };
 if (state.dayKey !== getDayKey()) { state.dailyPnl = 0; state.tradeCount = 0; state.dayKey = getDayKey(); }
-state.horizon = ["2m", "3m", "5m", "10m", "15m", "30m"].includes(state.horizon) ? state.horizon : "5m";
+state.horizon = ["AUTO", "2m", "3m", "4m", "5m", "10m", "15m", "30m"].includes(state.horizon) ? state.horizon : "5m";
+state.autoHorizon = ["2m", "3m", "4m", "5m"].includes(state.autoHorizon) ? state.autoHorizon : "5m";
 state.assetSelection = ["AUTO", ...Object.keys(assets)].includes(state.assetSelection) ? state.assetSelection : "AUTO";
 state.minConfidence = [80, 85, 88, 90, 92].includes(Number(state.minConfidence)) ? Number(state.minConfidence) : 88;
 state.minConfluence = [8, 9, 10].includes(Number(state.minConfluence)) ? Number(state.minConfluence) : 8;
@@ -103,7 +104,7 @@ function aggregateCandles(candles, minutes) {
   return [...buckets.values()].sort((a, b) => a.time - b.time);
 }
 async function fetchCandles(symbol, horizon) {
-  const minutes = Number.parseInt(horizon, 10); const aggregated = [2, 10].includes(minutes); const sourceInterval = minutes === 2 ? "1m" : minutes === 10 ? "5m" : horizon; const limit = aggregated ? 240 : 180;
+  const minutes = Number.parseInt(horizon, 10); const aggregated = [2, 4, 10].includes(minutes); const sourceInterval = [2, 4].includes(minutes) ? "1m" : minutes === 10 ? "5m" : horizon; const limit = aggregated ? 240 : 180;
   try {
     const response = await fetch(`${REST}/klines?symbol=${symbol}&interval=${sourceInterval}&limit=${limit}`, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`status ${response.status}`);
@@ -130,8 +131,9 @@ function updateLiveTradeDisplay(result, currentPrice) {
   const entry = Number(result.entryPrice || result.entry); const changePct = entry ? (currentPrice - entry) / entry * 100 : 0; const favorablePct = result.type === "sell" ? -changePct : changePct; const sign = changePct > 0 ? "+" : ""; const favorableSign = favorablePct > 0 ? "+" : "";
   setText("#trade-live-change", `${sign}${changePct.toFixed(2)}%`); setText("#trade-live-favorable", `${favorableSign}${favorablePct.toFixed(2)}%`); const marginReached = Number(state.autoMarginPct) > 0 && favorablePct >= Number(state.autoMarginPct); if (!result.evaluated && marginReached) show("#trade-margin-warning"); setText("#trade-live-target", `Alvo: ${price(result.target, result.symbol)}`); setText("#trade-live-stop", `Stop: ${price(result.stop, result.symbol)}`); setText("#trade-live-remaining", `Tempo restante: ${formatSeconds(Math.max(0, Math.ceil((result.operationEndAt - Date.now()) / 1000)))}`);
 }
+function activeHorizon() { return state.horizon === "AUTO" ? state.autoHorizon : state.horizon; }
 function riskPlan(entry, volatilityRange) {
-  const minutes = Number.parseInt(state.horizon, 10);
+  const minutes = Number.parseInt(activeHorizon(), 10);
   const professional = minutes >= 5;
   const manual = state.riskMode === "MANUAL";
   const rewardRisk = manual || professional ? 2 : Number(state.shortRewardRisk || 2);
@@ -228,9 +230,12 @@ function scoreResult(result) { return result.type === "neutral" ? 48 : result.co
 function renderVolatility(results = []) {
   const grid = $("#volatility-grid"); if (!grid) return; grid.replaceChildren();
   const ranked = [...results].filter((result) => Number.isFinite(result.volatilityPct)).sort((a, b) => { const score = (result) => result.confluence * 10 + (result.volatilityClass === "Ideal/Moderada" ? 30 : result.volatilityClass === "Baixa" ? 10 : 0) - Math.abs(result.volatilityPct - .42) * 20; return score(b) - score(a); }); const recommended = ranked[0];
-  if (recommended) { setText("#recommended-asset", `Mais recomendado: ${assets[recommended.symbol].label}`); setText("#recommended-reason", `Volatilidade ${recommended.volatilityClass.toLowerCase()} (${recommended.volatilityPct.toFixed(2)}%) e leitura ${recommended.confluence}/10 — melhor equilíbrio para ${Number.parseInt(state.horizon, 10)} min.`); }
+  if (recommended) { setText("#recommended-asset", `Mais recomendado: ${assets[recommended.symbol].label}`); setText("#recommended-reason", `Volatilidade ${recommended.volatilityClass.toLowerCase()} (${recommended.volatilityPct.toFixed(2)}%) e leitura ${recommended.confluence}/10 — melhor equilíbrio para ${Number.parseInt(activeHorizon(), 10)} min.`); }
   ranked.forEach((result) => { const chip = document.createElement("div"); chip.className = `volatility-chip ${result.volatilityClass === "Ideal/Moderada" ? "is-ideal" : result.volatilityClass === "Alta/Agitada" ? "is-high" : ""}`; const name = document.createElement("b"); name.textContent = assets[result.symbol].label; const value = document.createElement("small"); value.textContent = `${result.volatilityPct.toFixed(2)}% · ${result.volatilityClass}`; chip.append(name, value); grid.append(chip); });
+  renderMarketMoment(ranked);
 }
+function renderMarketMoment(results = []) { const best = results[0]; if (!best) return; const volatility = Number(best.volatilityPct); const volume = Number(best.volumeRatio); const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }).format(new Date())); const bad = volatility > 1.2 || volatility < 0.08 || volume > 2.8; const caution = !bad && (volatility > 0.85 || volatility < 0.15 || volume < 0.85); const status = bad ? "RUIM" : caution ? "CAUTELA / INSTÁVEL" : "BOM"; const reason = bad ? volatility > 1.2 || volume > 2.8 ? "Volatilidade ou volume acima do padrão; aguarde a dissipação do pico." : "Movimento fraco para uma entrada curta; aguarde uma janela mais líquida." : caution ? "O mercado está irregular; reduza a pressa e confirme a direção." : "Volatilidade e volume dentro de uma faixa operacional mais estável."; const windows = [10.5, 13, 19]; const next = windows.find((start) => start > hour) ?? windows[0]; const nextLabel = `${String(Math.floor(next)).padStart(2, "0")}h${next % 1 ? "30" : "00"}`; setText("#market-moment-status", status); setText("#market-moment-reason", `${reason} Leitura: ${volatility.toFixed(2)}% de volatilidade e volume ${volume.toFixed(2)}x.`); setText("#market-moment-next", bad ? `Melhor janela estimada: próxima faixa de liquidez, por volta de ${nextLabel} (Brasília).` : caution ? "Aguarde a confirmação do próximo candle antes de iniciar." : "O momento atual está dentro da faixa considerada mais favorável pelo scanner."); $("#market-moment-card")?.classList.toggle("is-bad", bad); $("#market-moment-card")?.classList.toggle("is-caution", caution); }
+async function chooseAutomaticHorizon(symbols) { const candidates = ["2m", "3m", "4m", "5m"]; const sample = symbols.slice(0, 3); const evaluations = await Promise.all(candidates.map(async (horizon) => { const sources = await Promise.all(sample.map((symbol) => fetchCandles(symbol, horizon))); const metrics = sources.map(({ candles }) => { const recent = candles.slice(-12); const close = recent.at(-1)?.close || 1; const range = recent.reduce((sum, candle) => sum + (candle.high - candle.low) / Math.max(candle.close, 1), 0) / Math.max(recent.length, 1); const volumeAvg = recent.reduce((sum, candle) => sum + candle.volume, 0) / Math.max(recent.length, 1); const lastVolume = recent.at(-1)?.volume || volumeAvg; return { range, volumeRatio: volumeAvg ? lastVolume / volumeAvg : 1 }; }); const range = metrics.reduce((sum, item) => sum + item.range, 0) / Math.max(metrics.length, 1); const volume = metrics.reduce((sum, item) => sum + item.volumeRatio, 0) / Math.max(metrics.length, 1); const score = Math.abs(range - 0.004) * 100 + Math.abs(volume - 1) * 0.4; return { horizon, score, range, volume }; })); const selected = evaluations.sort((a, b) => a.score - b.score)[0] || { horizon: "5m", range: 0, volume: 1 }; state.autoHorizon = selected.horizon; saveState(); updateHorizonUI(); setText("#auto-time-reason", `Automático escolheu ${Number.parseInt(selected.horizon, 10)} min por combinar volatilidade média de ${(selected.range * 100).toFixed(2)}% e volume ${selected.volume.toFixed(2)}x.`); return selected.horizon; }
 
 async function scanMarkets() {
   if (scanActive) return;
@@ -238,9 +243,10 @@ async function scanMarkets() {
   let cycle = 0; let bestResult = null; const symbols = state.assetSelection === "AUTO" ? Object.keys(assets) : [state.assetSelection];
   scanTimer = setInterval(() => { const progress = (cycle % 10) * 10; $("#scan-progress").style.width = `${progress}%`; setText("#scan-percent", `${progress}%`); }, 120);
   try {
+    if (state.horizon === "AUTO") { setText("#scan-message", "Comparando automaticamente os tempos de 2 a 5 min…"); await chooseAutomaticHorizon(symbols); if (!scanActive) return; }
     while (scanActive) {
       cycle += 1; setText("#scan-message", `Escaneando ciclo ${cycle}: conferindo 10 critérios em ${symbols.map((symbol) => assets[symbol].label).join(", ")}…`);
-      const results = await Promise.all(symbols.map(async (symbol) => { setText("#scan-message", `Checando ${assets[symbol].label}: 10 critérios, volatilidade e zonas…`); const source = await fetchCandles(symbol, state.horizon); const result = analyze(symbol, source.candles); result.live = source.live; return result; }));
+      const results = await Promise.all(symbols.map(async (symbol) => { setText("#scan-message", `Checando ${assets[symbol].label}: 10 critérios, volatilidade e zonas…`); const source = await fetchCandles(symbol, activeHorizon()); const result = analyze(symbol, source.candles); result.live = source.live; return result; }));
       if (!scanActive) break; scanResults = results.sort((a, b) => scoreResult(b) - scoreResult(a)); renderVolatility(scanResults); bestResult = scanResults[0]; lastScanBest = bestResult; const qualified = scanResults.find((result) => result.type !== "neutral" && result.confluence >= state.minConfluence && result.confidence >= state.minConfidence);
       if (qualified) { selectedResult = qualified; state.lastScan = Date.now(); saveState(); scanActive = false; clearInterval(scanTimer); $("#scan-progress").style.width = "100%"; setText("#scan-percent", "100%"); hide("#scan-state"); $("#scan-button").disabled = false; renderScanResult(); return; }
       setText("#scan-message", `Nenhum sinal forte: melhor leitura ${bestResult?.confluence || 0}/10 e ${bestResult?.confidence || 0}%. Nova leitura em 8s…`); await wait(8000);
@@ -249,24 +255,24 @@ async function scanMarkets() {
   clearInterval(scanTimer); scanActive = false; $("#scan-button").disabled = false; hide("#scan-state"); if (bestResult) { selectedResult = bestResult; renderScanResult(); } else { show("#ready-card"); showToast("Escaneamento interrompido.", "error"); }
 }
 function stopScanning() { if (!scanActive) return; scanActive = false; clearInterval(scanTimer); $("#scan-button").disabled = false; hide("#scan-state"); if (lastScanBest) { selectedResult = lastScanBest; renderScanResult(); } else { show("#ready-card"); showToast("Escaneamento interrompido.", "error"); } }
-function horizonMs() { return Number.parseInt(state.horizon, 10) * 60000; }
+function horizonMs() { return Number.parseInt(activeHorizon(), 10) * 60000; }
 function nextCandleDate() { const ms = horizonMs(); return new Date(Math.ceil(Date.now() / ms) * ms); }
 function entryTargetDate() { return new Date(Date.now() + horizonMs()); }
 function formatCountdown(target) { const seconds = Math.max(0, Math.ceil((target.getTime() - Date.now()) / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`; }
 function updateHorizonUI() {
-  const confidenceSelect = $("#min-confidence"); if (confidenceSelect) confidenceSelect.value = String(state.minConfidence); const marginSelect = $("#auto-margin"); if (marginSelect) marginSelect.value = String(state.autoMarginPct); const confluenceSelect = $("#min-confluence"); if (confluenceSelect) confluenceSelect.value = String(state.minConfluence); const assetSelect = $("#asset-selection"); if (assetSelect) assetSelect.value = state.assetSelection; const riskModeSelect = $("#risk-mode"); if (riskModeSelect) riskModeSelect.value = state.riskMode === "MANUAL" ? `MANUAL:${state.manualRiskPct}` : "AUTO"; const shortRiskSelect = $("#short-risk"); const professional = Number.parseInt(state.horizon, 10) >= 5; if (shortRiskSelect) { shortRiskSelect.value = String(state.shortRewardRisk); shortRiskSelect.disabled = professional; shortRiskSelect.closest("label")?.classList.toggle("is-locked", professional); } updateRiskSettingsUI();
-  const label = `${Number.parseInt(state.horizon, 10)} min`;
+  const confidenceSelect = $("#min-confidence"); if (confidenceSelect) confidenceSelect.value = String(state.minConfidence); const marginSelect = $("#auto-margin"); if (marginSelect) marginSelect.value = String(state.autoMarginPct); const confluenceSelect = $("#min-confluence"); if (confluenceSelect) confluenceSelect.value = String(state.minConfluence); const assetSelect = $("#asset-selection"); if (assetSelect) assetSelect.value = state.assetSelection; const riskModeSelect = $("#risk-mode"); if (riskModeSelect) riskModeSelect.value = state.riskMode === "MANUAL" ? `MANUAL:${state.manualRiskPct}` : "AUTO"; const shortRiskSelect = $("#short-risk"); const professional = Number.parseInt(activeHorizon(), 10) >= 5; if (shortRiskSelect) { shortRiskSelect.value = String(state.shortRewardRisk); shortRiskSelect.disabled = professional; shortRiskSelect.closest("label")?.classList.toggle("is-locked", professional); } updateRiskSettingsUI();
+  const effective = activeHorizon(); const label = state.horizon === "AUTO" ? `Automático · ${Number.parseInt(effective, 10)} min` : `${Number.parseInt(effective, 10)} min`;
   $$('[data-horizon]').forEach((button) => button.classList.toggle("is-active", button.dataset.horizon === state.horizon));
   setText("#broker-time-value", label);
-  const extra = state.horizon === "2m" ? " Os candles de 1 min são agrupados para formar 2 min." : state.horizon === "10m" ? " Os candles de 5 min são agrupados para formar 10 min." : "";
+  const extra = effective === "2m" ? " Os candles de 1 min são agrupados para formar 2 min." : effective === "4m" ? " Os candles de 1 min são agrupados para formar 4 min." : effective === "10m" ? " Os candles de 5 min são agrupados para formar 10 min." : state.horizon === "AUTO" ? " O app escolherá entre 2 e 5 min conforme o momento." : "";
   setText("#broker-time-help", `Na corretora, deixe o gráfico e a expiração configurados em ${label} para acompanhar esta operação.${extra}`); setText("#scan-message", `Pronto para avaliar 10 critérios em ${state.assetSelection === "AUTO" ? "todos os ativos" : assets[state.assetSelection]?.label || state.assetSelection}.`);
   setText("#result-broker-time", label);
   setText("#waiting-broker-time", `Tempo na corretora: ${label}`);
 }
 function preparationState(remainingMs, type) {
   const action = type === "sell" ? "VENDER" : "COMPRAR";
-  if (remainingMs > 60000) return { cls: "is-prepare", badge: "Janela de preparação", hint: "Abra a corretora com calma", instruction: `Abra a corretora, escolha ${assets[selectedResult.symbol].label} e deixe o tempo em ${state.horizon}.` };
-  if (remainingMs > 30000) return { cls: "is-attention", badge: "Prepare-se: menos de 1 min", hint: "Confira ativo e tempo", instruction: `Confira o ativo, o tempo de ${state.horizon} e deixe a ordem pronta no simulador.` };
+  if (remainingMs > 60000) return { cls: "is-prepare", badge: "Janela de preparação", hint: "Abra a corretora com calma", instruction: `Abra a corretora, escolha ${assets[selectedResult.symbol].label} e deixe o tempo em ${activeHorizon()}.` };
+  if (remainingMs > 30000) return { cls: "is-attention", badge: "Prepare-se: menos de 1 min", hint: "Confira ativo e tempo", instruction: `Confira o ativo, o tempo de ${activeHorizon()} e deixe a ordem pronta no simulador.` };
   if (remainingMs > 0) return { cls: "is-imminent", badge: "Atenção: faltam menos de 30s", hint: "Deixe a ordem pronta", instruction: `Fique pronto: o momento exato de ${action} está chegando.` };
   if (remainingMs > -60000) return { cls: "is-now", badge: `HORA DE ENTRAR: ${action} AGORA`, hint: "Execute somente na conta Demo", instruction: `Clique em ${action} agora no simulador e registre o resultado na aba Banca.` };
   return { cls: "is-missed", badge: "Momento passou — nova análise", hint: "Janela expirada", instruction: "A janela ideal expirou. Toque em Nova análise para projetar a próxima entrada." };
@@ -318,7 +324,7 @@ function startCountdown() {
       $("#entry-sync-card")?.classList.toggle("is-live", entrySyncActive || entryMoment || entryCapturing); if ($("#exit-sync-card")) $("#exit-sync-card").hidden = !operationStarted; $("#exit-sync-card")?.classList.toggle("is-live", exitSyncActive);
       $("#entry-sync-card")?.classList.toggle("is-done", operationStarted); $("#exit-sync-card")?.classList.toggle("is-stop", operationExpired);
       if (operationStarted && result.entryCaptured && result.entryPrice && !result.evaluated) { show("#trade-live-status"); show("#trade-outcome-card"); updateLiveTradeDisplay(result, result.livePrice || result.entryPrice); }
-      setText("#operation-duration", `${Number.parseInt(state.horizon, 10)} min`); setText("#operation-deadline", operationStarted ? new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "após a entrada");
+      setText("#operation-duration", `${Number.parseInt(activeHorizon(), 10)} min`); setText("#operation-deadline", operationStarted ? new Date(result.operationEndAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "após a entrada");
       $("#stop-alert-banner").hidden = !operationExpired;
       const lead = Math.max(result.leadMs || 1, 1); $("#prep-progress").style.width = `${operationStarted ? 100 : clamp(((lead - remaining) / lead) * 100, 0, 100)}%`;
       if (remaining <= 0 && lastBeepTarget !== result.entryAt) { if (remaining > -1500) triggerAlert(); lastBeepTarget = result.entryAt; }
