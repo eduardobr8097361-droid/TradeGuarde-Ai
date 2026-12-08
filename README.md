@@ -20,9 +20,9 @@ A integração oficial do GitHub está conectada à conta `eduardobr8097361-droi
 
 ## APK e link direto
 
-O workflow compila `app-debug.apk`, mantém uma cópia temporária em **Actions → Artifacts** e atualiza a release estável `latest`. O link direto usado pelo site é:
+O workflow compila `app-debug.apk`, mantém uma cópia temporária em **Actions → Artifacts** e atualiza a release estável `latest`. O botão do site abre a página da Release para permitir o download manual do APK:
 
-`https://github.com/eduardobr8097361-droid/TradeGuarde-Ai/releases/latest/download/app-debug.apk`
+`https://github.com/eduardobr8097361-droid/TradeGuarde-Ai/releases/latest/`
 
 Para gerar manualmente: abra **Actions → Gerar APK Android → Run workflow**, escolha `main` e aguarde a execução ficar verde. Depois, abra **Releases → latest** para baixar o APK diretamente ou use o botão **Baixar App (APK)** no site. Como é um APK de debug, o Android pode pedir autorização para instalar apps dessa fonte.
 
