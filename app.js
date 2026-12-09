@@ -54,7 +54,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: state.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
+const money = (value) => { const numeric = Number(value) || 0; const precision = numeric !== 0 && Math.abs(numeric) < 0.01 ? 3 : 2; return new Intl.NumberFormat("pt-BR", { style: "currency", currency: state.currency, minimumFractionDigits: precision, maximumFractionDigits: precision }).format(numeric); };
 const price = (value, symbol = selectedResult?.symbol || "BTCUSDT") => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: assets[symbol]?.decimals ?? 2, maximumFractionDigits: assets[symbol]?.decimals ?? 2 }).format(Number(value) || 0);
 const plainPrice = (value, symbol = selectedResult?.symbol || "BTCUSDT") => Number(value).toFixed(assets[symbol]?.decimals ?? 2);
 const pct = (value) => `${Number(value || 0).toFixed(0)}%`;
