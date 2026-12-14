@@ -171,20 +171,22 @@ function updateLevelDisplayMode(result) { const definitive = Boolean(result?.ent
 function captureEntryPrice(result) {
   if (result.entryCapturePromise || result.entryCaptured) return result.entryCapturePromise;
   result.entryCaptureStartedAt = Date.now();
-  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { recalculateTradeLevels(result, value); result.entryCaptured = true; updateLevelDisplayMode(result); result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada capturada após 01:45 · monitorando Alvo e Stop em tempo real"); updateLiveTradeDisplay(result, value); startLivePriceStream(result); return value; }).catch(() => { const fallback = Number(result.entry); recalculateTradeLevels(result, fallback); result.entryCaptured = true; updateLevelDisplayMode(result); result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada de referência após 01:45 · tentando preço ao vivo"); updateLiveTradeDisplay(result, fallback); startLivePriceStream(result); return fallback; });
+  result.entryCapturePromise = fetchTickerPrice(result.symbol).then((value) => { recalculateTradeLevels(result, value); result.entryCaptured = true; result.livePrice = value; updateLevelDisplayMode(result); result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada capturada após 01:45 · monitorando Alvo e Stop em tempo real"); updateLiveTradeDisplay(result, value); startLivePriceStream(result); return value; }).catch(() => { const fallback = Number(result.entry); recalculateTradeLevels(result, fallback); result.entryCaptured = true; result.livePrice = fallback; updateLevelDisplayMode(result); result.operationStartedAt = Date.now(); result.operationEndAt = result.operationStartedAt + horizonMs(); result.operationExitSyncAt = result.operationEndAt - EXIT_SYNC_MS; setTradePriceDisplay(result); show("#trade-live-status"); show("#trade-outcome-card"); setText("#trade-live-title", "EM ANDAMENTO NO TEMPO ESCOLHIDO"); setText("#trade-live-copy", "Entrada de referência após 01:45 · tentando preço ao vivo"); updateLiveTradeDisplay(result, fallback); startLivePriceStream(result); return fallback; });
   return result.entryCapturePromise;
 }
-function stopLivePriceStream(result) { if (!result?.liveSocket) return; try { result.liveSocket.close(); } catch {} result.liveSocket = null; }
+function stopLivePriceStream(result) { if (!result) return; if (result.livePollingTimer) { clearInterval(result.livePollingTimer); result.livePollingTimer = null; } if (!result.liveSocket) return; try { result.liveSocket.close(); } catch {} result.liveSocket = null; }
 function processLivePrice(result, currentPrice) {
   if (!result || result.evaluated || result.operationEndAt && Date.now() >= result.operationEndAt) return;
   const numericPrice = Number(currentPrice); const numericTarget = Number(result.target); const numericStop = Number(result.stop);
   if (!Number.isFinite(numericPrice) || !Number.isFinite(numericTarget) || !Number.isFinite(numericStop)) return;
-  result.lastLiveTickAt = Date.now(); updateLiveTradeDisplay(result, numericPrice);
+  result.lastLiveTickAt = Date.now(); result.livePrice = numericPrice; updateLiveTradeDisplay(result, numericPrice);
   const targetHit = result.type === "sell" ? numericPrice <= numericTarget : numericPrice >= numericTarget; const stopHit = result.type === "sell" ? numericPrice >= numericStop : numericPrice <= numericStop;
   if (targetHit || stopHit) { result.observedExitPrice = numericPrice; closeOperationAtLevel(result, targetHit ? numericTarget : numericStop, targetHit ? "target" : "stop"); }
 }
 function startLivePriceStream(result) {
-  if (!result || result.liveSocket || typeof WebSocket === "undefined") return;
+  if (!result || result.livePollingTimer) return;
+  result.livePollingTimer = setInterval(() => { monitorLiveExit(result); }, 500);
+  if (result.liveSocket || typeof WebSocket === "undefined") return;
   try {
     const socket = new WebSocket(`wss://stream.binance.com:9443/ws/${result.symbol.toLowerCase()}@ticker`);
     result.liveSocket = socket;
@@ -223,7 +225,7 @@ async function evaluateOperationAtClose(result) {
   result.evaluationPromise = (async () => {
     if (result.entryCapturePromise) await result.entryCapturePromise;
     try { const exitPrice = await fetchTickerPrice(result.symbol); recordAutomaticOutcome(result, exitPrice); }
-    catch { show("#exit-price-fallback"); setText("#trade-outcome-title", "Confirme o preço de saída"); setText("#trade-outcome-help", "Não foi possível consultar a Binance agora. Informe o preço final para avaliar automaticamente."); setText("#trade-outcome-status", "AGUARDANDO PREÇO DE SAÍDA"); renderTradeOutcomePanel(); }
+    catch { const fallback = Number(result.livePrice || result.entryPrice || result.entry); if (Number.isFinite(fallback) && fallback > 0) { recordAutomaticOutcome(result, fallback); } else { show("#exit-price-fallback"); setText("#trade-outcome-title", "Confirme o preço de saída"); setText("#trade-outcome-help", "Não foi possível consultar a Binance agora. Informe o preço final para avaliar automaticamente."); setText("#trade-outcome-status", "AGUARDANDO PREÇO DE SAÍDA"); renderTradeOutcomePanel(); } }
   })();
   return result.evaluationPromise;
 }
